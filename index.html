@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MicroTrack QC — Lab Workspace (Uji Ulang Lab. Mikro)</title>
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
-  <link rel="shortcut icon" href="./icon-512.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png?v=2" />
+  <link rel="shortcut icon" href="./icon-512.png?v=2" />
   <meta name="theme-color" content="#0f766e" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -33,8 +33,8 @@
   <nav class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-20">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <div id="brandLogo" class="w-9 h-9 rounded-xl bg-emerald-500 text-slate-950 font-extrabold flex items-center justify-center text-sm tracking-tight shadow overflow-hidden">
-          SIG
+        <div id="brandLogo" class="w-9 h-9 rounded-xl bg-white border border-slate-700 flex items-center justify-center shadow overflow-hidden shrink-0">
+          <img src="./icon-512.png?v=2" alt="MicroTrack Lab" class="w-full h-full object-contain p-0.5" />
         </div>
         <div>
           <div class="flex items-center gap-2 flex-wrap">
@@ -132,7 +132,6 @@
       <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div class="flex items-center gap-2 flex-wrap">
           <span class="text-[11px] font-bold uppercase tracking-wider text-teal-700 bg-teal-50 border border-teal-200 px-2.5 py-0.5 rounded-full">LAB. MIKROBIOLOGI</span>
-          <span id="roleScopeHint" class="text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full"></span>
         </div>
 
         <!-- 4 Tahap Action -->
@@ -165,9 +164,6 @@
           class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold px-3.5 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap">
           🔌 Alat Scanner
         </button>
-        <input id="scanLocationInput" type="text" autocomplete="off" oninput="saveScanLocationDraft()"
-          placeholder="Lokasi / Keterangan (opsional)..."
-          class="sm:w-52 text-xs bg-slate-50 text-slate-800 border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-teal-600" />
         <input id="barcodeInput" type="text" autocomplete="off" spellcheck="false" enterkeyhint="done" onkeydown="handleBarcodeKey(event)"
           placeholder="Tembak alat scanner / scan kamera / ketik kode lalu Enter..."
           class="flex-1 text-sm font-mono font-bold bg-white text-slate-900 border-2 border-teal-600 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-4 focus:ring-teal-600/15" />
@@ -409,7 +405,7 @@
     import { apiGet, apiPost } from './api.js';
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js?v=2').catch(() => {});
     }
 
     let samplesData = [];
@@ -463,7 +459,6 @@
     ];
 
     const PIC_STORAGE_KEY = 'microtrack_active_pic';
-    const LOC_STORAGE_KEY = 'microtrack_scan_location';
     const ACTION_STORAGE_KEY = 'microtrack_scan_action';
     const AUTH_TOKEN_KEY = 'microtrack_auth_token_v1';
     const FAST_CACHE_KEY = 'microtrack_fast_cache_v5';
@@ -766,14 +761,12 @@
     function applySessionPermissions() {
       const isViewer = !currentSession || currentSession.role === 'VIEWER';
       const badge = document.getElementById('userSessionBadge');
-      const hint = document.getElementById('roleScopeHint');
       const addBtn = document.getElementById('addSampleBtn');
       const exportBtn = document.getElementById('exportBothBtn');
       const camBtn = document.getElementById('toggleCameraBtn');
       const hwBtn = document.getElementById('hardwareScannerBtn');
       const scanBtn = document.getElementById('submitScanBtn');
       const barcodeInp = document.getElementById('barcodeInput');
-      const locInp = document.getElementById('scanLocationInput');
 
       const banner = document.getElementById('viewerRoleBanner');
       const bannerTitle = document.getElementById('roleBannerTitle');
@@ -787,18 +780,6 @@
         badge.className = isViewer
           ? 'text-[11px] bg-slate-800 text-amber-300 px-2.5 py-0.5 rounded-md border border-slate-700 font-semibold'
           : 'text-[11px] bg-slate-800 text-emerald-300 px-2.5 py-0.5 rounded-md border border-slate-700 font-semibold';
-      }
-
-      if (hint) {
-        if (currentSession.role === 'SAMPLE') {
-          hint.textContent = 'Role: Tim Sampel (Tahap 1 & 4 + Serah ke Lab)';
-        } else if (currentSession.role === 'LAB') {
-          hint.textContent = 'Role: Tim Lab (Tahap 2 & 3 + Selesai Lab)';
-        } else if (currentSession.role === 'ADMIN') {
-          hint.textContent = 'Role: Admin (Akses Penuh)';
-        } else {
-          hint.textContent = 'Role: Viewer (Hanya Lihat)';
-        }
       }
 
       syncPicDropdownWithRole(false);
@@ -822,7 +803,7 @@
         }
       }
 
-      [camBtn, hwBtn, scanBtn, barcodeInp, locInp].forEach(el => {
+      [camBtn, hwBtn, scanBtn, barcodeInp].forEach(el => {
         if (!el) return;
         el.disabled = isViewer;
         if (isViewer) {
@@ -1075,12 +1056,9 @@
 
     function initActivePic() {
       syncPicDropdownWithRole(false);
-      document.getElementById('scanLocationInput').value = localStorage.getItem(LOC_STORAGE_KEY) || '';
       setScanAction(localStorage.getItem(ACTION_STORAGE_KEY) || 'Received by Micro Team');
     }
 
-    function saveScanLocationDraft() { localStorage.setItem(LOC_STORAGE_KEY, document.getElementById('scanLocationInput').value); }
-    function getScanLocation() { return (document.getElementById('scanLocationInput').value || '').trim(); }
     function getCurrentActivePic() { return document.getElementById('activePicSelect').value || getPicListForSession()[0] || ''; }
 
     function saveActivePic() {
@@ -1331,7 +1309,6 @@
       const codeLower = code.toLowerCase();
       const rawLower = String(sourceText || '').trim().toLowerCase();
       const activePic = getCurrentActivePic();
-      const scanLoc = getScanLocation();
       const target = pickTargetSampleForScan_(codeLower, rawLower, metaOpts.rowIndex);
       const nowPreview = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 
@@ -1348,7 +1325,6 @@
           target.cekLab = true;
           target.picLab = activePic;
         }
-        if (scanLoc && currentSession.canEditSample) target.keterangan = scanLoc;
         target.lastScanAction = actionToRun;
         target.lastScanPic = activePic;
         target.lastScanTime = nowPreview;
@@ -1377,7 +1353,7 @@
       const cycleTag = target && (target.repeatTotal || 1) > 1 ? ` [Uji Ke-${target.repeatNumber || 1}]` : '';
       const labelMatriks = target ? (target.matriks || '-') : '(Tidak di Tab M)';
       const labelParam = target ? (target.parameterUji || '-') : '-';
-      const combinedKet = [target ? target.keterangan : '', scanLoc].filter(Boolean).join(' | ') || '-';
+      const combinedKet = (target && target.keterangan) || '-';
 
       showScanBanner(
         `✅ [${escapeHtml(scanSourceLabel)}] <strong>${escapeHtml(actionToRun)}</strong> • No: <strong>${escapeHtml(labelNo + cycleTag)}</strong> • Matriks: <strong>${escapeHtml(labelMatriks)}</strong> • Parameter: <strong>${escapeHtml(labelParam)}</strong> • Keterangan: <strong>${escapeHtml(combinedKet)}</strong> • PIC: <strong>${escapeHtml(activePic)}</strong>`,
@@ -1395,7 +1371,7 @@
           namaPic: activePic,
           status: target ? (target.status || 'RETEST') : 'RETEST',
           action: actionToRun,
-          scanLocation: scanLoc
+          scanLocation: ''
         });
         if (res && res.error) throw new Error(res.error);
         setSyncState(`Tercatat (${nowPreview})`, 'ok');
@@ -1869,11 +1845,9 @@
       if (!canCheckSelesaiLab()) return;
       const item = samplesData.find(s => Number(s.rowIndex) === Number(rowIndex));
       const picLab = isChecked ? getCurrentActivePic() : '';
-      const scanLoc = getScanLocation();
       if (item) {
         item.cekLab = isChecked;
         item.picLab = picLab;
-        if (isChecked && scanLoc) item.keterangan = scanLoc;
         saveFastCache_(samplesData);
         populatePicDropdown();
         renderCards();
@@ -1884,7 +1858,7 @@
           rowIndex,
           isChecked,
           picLab,
-          scanLoc,
+          scanLoc: '',
           authToken: getActiveAuthToken()
         });
         if (res && res.error) throw new Error(res.error);
@@ -2287,7 +2261,6 @@
       setScanAction,
       toggleCameraScanner,
       focusHardwareScannerInput,
-      saveScanLocationDraft,
       handleBarcodeKey,
       processBarcodeScan,
       restartCameraIfRunning,
