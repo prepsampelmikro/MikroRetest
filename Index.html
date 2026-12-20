@@ -1,0 +1,2319 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MicroTrack QC — Lab Workspace (Uji Ulang Lab. Mikro)</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
+  <link rel="shortcut icon" href="./icon-512.png" />
+  <meta name="theme-color" content="#0f766e" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f1f5f9; color: #0f172a; }
+    .loader-spin { border: 3px solid #cbd5e1; border-top-color: #0f766e; border-radius: 50%; width: 15px; height: 15px; animation: spin 0.8s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes pulseFlash {
+      0% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.8); transform: scale(1.015); }
+      60% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.55); transform: scale(1.01); }
+      100% { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.5); transform: scale(1); }
+    }
+    .card-flash { animation: pulseFlash 2.2s ease-out; }
+    .card-target-focus {
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.5), 0 12px 24px -6px rgba(15, 23, 42, 0.2);
+    }
+    #qrReader video { border-radius: 0.75rem; object-fit: cover; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Topbar -->
+  <nav class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div id="brandLogo" class="w-9 h-9 rounded-xl bg-emerald-500 text-slate-950 font-extrabold flex items-center justify-center text-sm tracking-tight shadow overflow-hidden">
+          SIG
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-sm sm:text-base font-extrabold tracking-tight">MicroTrack Lab &bull; RETEST</span>
+            <span class="hidden md:inline-block text-[11px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded-md border border-slate-700">Tab M + retest mikro from mysample</span>
+            <span id="userSessionBadge" class="text-[11px] bg-slate-800 text-emerald-300 px-2.5 py-0.5 rounded-md border border-slate-700 font-semibold">
+              Viewer (Hanya Lihat)
+            </span>
+          </div>
+          <p id="syncIndicator" class="text-[11px] text-emerald-300 flex items-center gap-1.5 mt-0.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Siap
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 px-2.5 py-1.5 rounded-xl">
+          <span class="text-[11px] text-slate-400">PIC:</span>
+          <select id="activePicSelect" onchange="saveActivePic()" class="bg-transparent text-emerald-300 font-bold text-xs focus:outline-none cursor-pointer">
+            <option value="Ismail Ardha Wijaya" class="text-slate-900">Ismail Ardha Wijaya</option>
+          </select>
+        </div>
+
+        <select id="rowLimitSelect" onchange="loadData(true)" class="bg-slate-800 text-slate-200 text-xs border border-slate-700 rounded-xl px-2.5 py-2 focus:outline-none">
+          <option value="100" selected>100 Data (Cepat)</option>
+          <option value="200">200 Data</option>
+          <option value="400">400 Data</option>
+          <option value="ALL">Semua Data (Filter Tanggal)</option>
+        </select>
+
+        <button id="autoSyncToggleBtn" onclick="toggleAutoSync()" type="button" title="Sinkronisasi Otomatis Scan Antar Role"
+          class="bg-emerald-950 hover:bg-emerald-900 text-emerald-300 text-xs font-semibold px-3 py-2 rounded-xl border border-emerald-700/70 transition cursor-pointer">
+          ⚡ Live ON
+        </button>
+
+        <button id="soundToggleBtn" onclick="toggleSoundBeep()" type="button" title="Aktifkan/Matikan Suara Beep"
+          class="bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700 transition cursor-pointer">
+          🔊 Beep ON
+        </button>
+
+        <button onclick="loadData(true)" type="button" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700 transition cursor-pointer">
+          ↻ Refresh
+        </button>
+
+        <button id="exportBothBtn" onclick="exportBothSheets()" type="button" class="bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl transition cursor-pointer">
+          ⬇ Export (Rekap + Scan)
+        </button>
+
+        <button id="addSampleBtn" onclick="openModal()" type="button" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold px-3.5 py-2 rounded-xl shadow transition cursor-pointer">
+          + Uji Ulang
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1 space-y-5">
+
+    <!-- Info Viewer & Panel Verifikasi PIN Opsional untuk Role Khusus -->
+    <section id="viewerRoleBanner" class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-4 text-slate-800 space-y-2.5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 id="roleBannerTitle" class="text-xs sm:text-sm font-extrabold text-slate-900">
+            Mode Viewer (Hanya Lihat Data) — Tanpa Login
+          </h2>
+          <p id="roleBannerDesc" class="text-xs text-slate-600 mt-0.5">
+            Akun di luar Tim Sampel, Tim Lab, dan Admin otomatis menjadi <strong>Viewer</strong> (bisa melihat &amp; memfilter data saja).
+          </p>
+        </div>
+        <div class="flex items-center gap-2 self-start sm:self-auto">
+          <button id="togglePinFormBtn" type="button" onclick="togglePinForm()"
+            class="text-xs font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 rounded-lg cursor-pointer">
+            🔑 Masuk Role Tim / Admin
+          </button>
+          <button id="logoutPinBtn" type="button" onclick="clearSavedAuth()"
+            class="hidden text-xs font-bold text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg cursor-pointer">
+            Kembali ke Viewer
+          </button>
+        </div>
+      </div>
+
+      <div id="pinLoginBox" class="hidden flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+        <input id="loginEmailInput" type="email" autocomplete="username" placeholder="Email terdaftar..."
+          class="flex-1 text-xs bg-white text-slate-900 border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        <input id="loginPinInput" type="password" autocomplete="current-password" placeholder="PIN..."
+          class="sm:w-32 text-xs bg-white text-slate-900 border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        <button type="button" onclick="submitPinLogin()"
+          class="bg-teal-700 hover:bg-teal-600 text-white text-xs font-extrabold px-4 py-2 rounded-xl transition cursor-pointer whitespace-nowrap">
+          Aktifkan Role
+        </button>
+      </div>
+    </section>
+
+    <!-- Scanner Console -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-teal-700 bg-teal-50 border border-teal-200 px-2.5 py-0.5 rounded-full">LAB. MIKROBIOLOGI</span>
+          <span id="roleScopeHint" class="text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full"></span>
+        </div>
+
+        <!-- 4 Tahap Action -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+          <button type="button" data-action="Sent to Micro Team" onclick="setScanAction('Sent to Micro Team')"
+            class="scan-step-btn px-2.5 py-2 rounded-lg text-[11px] font-bold transition cursor-pointer text-center">
+1. Serah ke Lab
+          </button>
+          <button type="button" data-action="Received by Micro Team" onclick="setScanAction('Received by Micro Team')"
+            class="scan-step-btn px-2.5 py-2 rounded-lg text-[11px] font-bold transition cursor-pointer text-center">
+2. Terima di Lab
+          </button>
+          <button type="button" data-action="Returned to Sample Team" onclick="setScanAction('Returned to Sample Team')"
+            class="scan-step-btn px-2.5 py-2 rounded-lg text-[11px] font-bold transition cursor-pointer text-center">
+3. Kembali ke Sampel
+          </button>
+          <button type="button" data-action="Return Received by Sample Team" onclick="setScanAction('Return Received by Sample Team')"
+            class="scan-step-btn px-2.5 py-2 rounded-lg text-[11px] font-bold transition cursor-pointer text-center">
+4. Terima Sampel
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+        <button id="toggleCameraBtn" onclick="toggleCameraScanner()" type="button"
+          class="bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold px-3.5 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap">
+          📷 Kamera
+        </button>
+        <button id="hardwareScannerBtn" onclick="focusHardwareScannerInput()" type="button" title="Fokuskan kursor ke kolom untuk alat barcode scanner eksternal (USB/Bluetooth)"
+          class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold px-3.5 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap">
+          🔌 Alat Scanner
+        </button>
+        <input id="scanLocationInput" type="text" autocomplete="off" oninput="saveScanLocationDraft()"
+          placeholder="Lokasi / Keterangan (opsional)..."
+          class="sm:w-52 text-xs bg-slate-50 text-slate-800 border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        <input id="barcodeInput" type="text" autocomplete="off" spellcheck="false" enterkeyhint="done" onkeydown="handleBarcodeKey(event)"
+          placeholder="Tembak alat scanner / scan kamera / ketik kode lalu Enter..."
+          class="flex-1 text-sm font-mono font-bold bg-white text-slate-900 border-2 border-teal-600 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-4 focus:ring-teal-600/15" />
+        <button id="submitScanBtn" onclick="processBarcodeScan()" type="button"
+          class="bg-teal-700 hover:bg-teal-600 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap">
+          ⚡ Catat Scan
+        </button>
+      </div>
+
+      <!-- Kamera -->
+      <div id="cameraPanel" class="hidden bg-slate-900 text-white rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-bold text-emerald-300">Kamera:</span>
+            <select id="cameraSelect" onchange="restartCameraIfRunning()" class="bg-slate-800 text-white text-xs border border-slate-700 rounded-lg px-2.5 py-1.5">
+              <option value="">Kamera Belakang (Otomatis)</option>
+            </select>
+            <label class="flex items-center gap-1.5 text-xs text-slate-200 ml-2 cursor-pointer select-none">
+              <input id="continuousScanToggle" type="checkbox" checked class="w-3.5 h-3.5 accent-emerald-400" />
+              Scan beruntun
+            </label>
+          </div>
+          <button onclick="stopCameraScanner()" type="button" class="bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/40 text-xs font-semibold px-3 py-1 rounded-lg cursor-pointer">
+            ✕ Tutup
+          </button>
+        </div>
+        <div id="qrReader" class="max-w-md mx-auto w-full"></div>
+      </div>
+
+      <!-- Banner Hasil Scan / Info -->
+      <div id="lastScanBanner" class="hidden bg-teal-50 border border-teal-200 rounded-xl px-4 py-2.5 text-xs flex items-center justify-between gap-2">
+        <div id="lastScanText" class="text-teal-950 font-medium"></div>
+        <button onclick="document.getElementById('lastScanBanner').classList.add('hidden')" type="button" class="text-teal-700 hover:text-teal-950 text-[11px] font-bold cursor-pointer">Tutup</button>
+      </div>
+    </section>
+
+    <!-- Ringkasan Angka (Compact Strip) -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-white px-4 py-3 rounded-xl border border-slate-200 flex items-center justify-between">
+        <span class="text-xs font-semibold text-slate-500">Total Data</span>
+        <span id="kpiTotal" class="text-xl font-extrabold text-slate-900">0</span>
+      </div>
+      <div class="bg-white px-4 py-3 rounded-xl border border-slate-200 flex items-center justify-between">
+        <span class="text-xs font-semibold text-amber-700">Belum Selesai</span>
+        <span id="kpiPending" class="text-xl font-extrabold text-amber-600">0</span>
+      </div>
+      <div class="bg-white px-4 py-3 rounded-xl border border-slate-200 flex items-center justify-between">
+        <span class="text-xs font-semibold text-sky-700">Ada Log 4x Scan</span>
+        <span id="kpiScanned4x" class="text-xl font-extrabold text-sky-600">0</span>
+      </div>
+      <div class="bg-white px-4 py-3 rounded-xl border border-slate-200 flex items-center justify-between">
+        <span class="text-xs font-semibold text-emerald-700">Selesai Lab</span>
+        <span id="kpiDone" class="text-xl font-extrabold text-emerald-600">0</span>
+      </div>
+    </section>
+
+    <!-- Filter Bar -->
+    <section class="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center gap-2.5">
+      <input id="searchInput" type="text" oninput="renderCards()" placeholder="Cari kode, matriks, parameter, ket, note..."
+        class="flex-1 min-w-[200px] text-xs border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-600" />
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <input id="filterDateFrom" type="date" onchange="handleDateFilterChange()" title="Dari Tanggal (Kolom A)"
+          class="w-[132px] text-xs border border-slate-300 rounded-lg px-2 py-2 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        <span class="text-[11px] text-slate-400">-</span>
+        <input id="filterDateTo" type="date" onchange="handleDateFilterChange()" title="Sampai Tanggal (Kolom A)"
+          class="w-[132px] text-xs border border-slate-300 rounded-lg px-2 py-2 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        <button type="button" onclick="clearDateFilter()" title="Reset Filter Tanggal"
+          class="text-xs font-bold text-slate-500 hover:text-slate-800 px-2 py-2 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
+          &times;
+        </button>
+      </div>
+
+      <select id="filterStatus" onchange="renderCards()" title="Filter Status Sampel (Kolom F)"
+        class="w-full sm:w-44 text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white shrink-0">
+        <option value="">Semua Status</option>
+        <option value="RETEST">RETEST</option>
+        <option value="RETEST FARMASI">RETEST FARMASI</option>
+        <option value="HABIS">HABIS</option>
+        <option value="KURANG">KURANG</option>
+        <option value="PINJAM">PINJAM</option>
+        <option value="BELUM DAPAT">BELUM DAPAT</option>
+        <option value="BATAL UJI">BATAL UJI</option>
+      </select>
+
+      <select id="filterScanAction" onchange="renderCards()" class="w-full sm:w-44 text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white shrink-0">
+        <option value="">Semua Tahap Scan</option>
+        <option value="Sent to Micro Team">Sent to Micro Team</option>
+        <option value="Received by Micro Team">Received by Micro Team</option>
+        <option value="Returned to Sample Team">Returned to Sample Team</option>
+        <option value="Return Received by Sample Team">Return Received by Sample Team</option>
+        <option value="NONE">Belum Di-scan</option>
+      </select>
+
+      <select id="filterProgress" onchange="renderCards()" class="w-full sm:w-40 text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white shrink-0">
+        <option value="">Semua Progres Lab</option>
+        <option value="UNCHECKED_LAB">Belum Selesai Lab</option>
+        <option value="CHECKED_LAB">Sudah Selesai Lab</option>
+        <option value="HAS_NOTE">Ada Note (1 / 2)</option>
+      </select>
+
+      <select id="filterPicLab" onchange="renderCards()" class="w-full sm:w-40 text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white shrink-0">
+        <option value="">Semua PIC Lab</option>
+      </select>
+    </section>
+
+    <!-- Card Grid View -->
+    <section id="cardsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+      <div class="col-span-full py-10 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">
+        Membaca 100 data terbaru dari Tab "M" & log scan...
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal Edit / Tambah -->
+  <div id="sampleModal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b pb-3">
+        <h2 id="modalTitle" class="text-lg font-bold text-slate-800">Tambah / Edit Uji Ulang</h2>
+        <button onclick="closeModal()" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <form id="sampleForm" onsubmit="submitForm(event)" class="space-y-3">
+        <input type="hidden" id="rowIndex" />
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal (Kolom A)</label>
+            <input id="tanggal" placeholder="dd/mm/yyyy" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Kode Sampel (Kolom C) *</label>
+            <input id="kodeSampel" required placeholder="Misal: 611.F.10144" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 font-mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Status (Kolom F) *</label>
+            <select id="status" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white">
+              <option value="RETEST">RETEST</option>
+              <option value="RETEST FARMASI">RETEST FARMASI</option>
+              <option value="HABIS">HABIS</option>
+              <option value="KURANG">KURANG</option>
+              <option value="PINJAM">PINJAM</option>
+              <option value="BELUM DAPAT">BELUM DAPAT</option>
+              <option value="BATAL UJI">BATAL UJI</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Matriks Sampel (Kolom D)</label>
+            <input id="matriks" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Parameter Uji (Kolom E)</label>
+            <input id="parameterUji" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan / Lokasi Rak (Kolom B)</label>
+          <input id="keterangan" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div class="space-y-2">
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+              <input id="cekSampel" type="checkbox" class="w-4 h-4 accent-teal-700" />
+              CEK SAMPEL (Kolom G)
+            </label>
+            <input id="picSample" placeholder="PIC Sampel (Kolom H)" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white" />
+          </div>
+          <div class="space-y-2">
+            <label class="flex items-center gap-2 text-xs font-bold text-teal-800 cursor-pointer">
+              <input id="cekLab" type="checkbox" class="w-4 h-4 accent-teal-700" />
+              SELESAI / PROSES LAB (Kolom I)
+            </label>
+            <input id="picLab" placeholder="PIC Lab (Kolom J)" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-teal-50/50 p-3 rounded-xl border border-teal-200/80">
+          <div>
+            <label class="block text-xs font-bold text-slate-800 mb-1">NOTE 1 — Sampel (Kolom K)</label>
+            <input id="note1" placeholder="Isi atau kosongkan untuk hapus..." class="w-full text-sm bg-white border border-slate-300 rounded-lg px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-800 mb-1">NOTE 2 (Kolom L)</label>
+            <input id="note2" placeholder="Isi atau kosongkan untuk hapus..." class="w-full text-sm bg-white border border-slate-300 rounded-lg px-3 py-2" />
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer">Batal</button>
+          <button type="submit" id="saveBtn" class="px-5 py-2 text-sm font-semibold bg-teal-700 hover:bg-teal-600 text-white rounded-lg cursor-pointer">Simpan ke Tab M</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Riwayat 4x Scan -->
+  <div id="historyModal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-1">
+        <div>
+          <h2 id="historyModalTitle" class="text-lg font-extrabold text-slate-900">Riwayat Scan —</h2>
+          <p id="historyModalSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button onclick="closeHistoryModal()" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer">&times;</button>
+      </div>
+      <div id="historyProgressBar" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+      <div id="historyTimelineBody" class="space-y-3 text-sm"></div>
+      <div class="flex justify-end pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeHistoryModal()" class="px-4 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg cursor-pointer">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Riwayat Tanggal Retest per Nomor Sampel -->
+  <div id="repeatHistoryModal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b pb-3">
+        <div>
+          <h2 id="repeatModalTitle" class="text-lg font-extrabold text-slate-900">Riwayat Tanggal Retest</h2>
+          <p id="repeatModalSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button onclick="closeRepeatHistoryModal()" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer">&times;</button>
+      </div>
+      <div id="repeatHistoryBody" class="space-y-2.5 text-sm">
+        <p class="text-slate-400 text-center py-6">Memuat riwayat tanggal retest...</p>
+      </div>
+      <div class="flex justify-end pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeRepeatHistoryModal()" class="px-4 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg cursor-pointer">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { apiGet, apiPost } from './api.js';
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    let samplesData = [];
+    let highlightedRow = null;
+    let focusedTargetRow = null;
+    let focusClearTimer = null;
+    let pendingScrollRow = null;
+    let html5QrCode = null;
+    let isCameraRunning = false;
+    let isStartingCamera = false;
+    let lastScannedCooldown = { code: '', time: 0 };
+    let currentScanAction = 'Received by Micro Team';
+    let isBeepEnabled = true;
+    let isAutoSyncEnabled = true;
+    let liveSyncTimer = null;
+    let isPollInFlight = false;
+    let isLoadInFlight = false;
+    let postScanSyncTimer = null;
+    let latestServerRev = '';
+    let audioCtxInstance = null;
+    let dateFilterTimer = null;
+
+    let currentSession = {
+      email: 'viewer-umum',
+      source: 'viewer_default',
+      role: 'VIEWER',
+      roleLabel: 'Viewer (Hanya Lihat)',
+      isAllowed: true,
+      canViewData: true,
+      canExport: false,
+      allowedActions: [],
+      canToggleLab: false,
+      canEditSample: false,
+      canUpdateStatus: false,
+      authToken: ''
+    };
+
+    const LAB_PIC_LIST = [
+      'Ismail Ardha Wijaya',
+      'Pradipta Bagaskara',
+      'Nabilla Ilmalina Reza',
+      'Ardelia Febi Maharani',
+      'Pinkan',
+      'Sri Hardianti',
+      'Afiifah Rahmalia',
+      'Salsyabilla Ananda Putri'
+    ];
+
+    const SAMPLE_PIC_LIST = [
+      'Syukron Husnul Asrilyakin'
+    ];
+
+    const PIC_STORAGE_KEY = 'microtrack_active_pic';
+    const LOC_STORAGE_KEY = 'microtrack_scan_location';
+    const ACTION_STORAGE_KEY = 'microtrack_scan_action';
+    const AUTH_TOKEN_KEY = 'microtrack_auth_token_v1';
+    const FAST_CACHE_KEY = 'microtrack_fast_cache_v5';
+    const AUTOSYNC_STORAGE_KEY = 'microtrack_autosync_enabled';
+
+    function saveFastCache_(list) {
+      try {
+        if (!Array.isArray(list)) return;
+        const compact = list.slice(0, 250);
+        localStorage.setItem(FAST_CACHE_KEY, JSON.stringify({
+          ts: Date.now(),
+          items: compact
+        }));
+      } catch (e) {}
+    }
+
+    function readFastCache_() {
+      try {
+        const raw = localStorage.getItem(FAST_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+          return parsed;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function getSavedAuthToken() {
+      return (sessionStorage.getItem(AUTH_TOKEN_KEY) || '').trim();
+    }
+
+    function getActiveAuthToken() {
+      return (currentSession && currentSession.authToken) || getSavedAuthToken() || '';
+    }
+
+    function isAnyModalOpen() {
+      const ids = ['sampleModal', 'historyModal', 'repeatHistoryModal'];
+      return ids.some(id => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+      });
+    }
+
+    function focusHardwareScannerInput(showToast = true) {
+      if (!currentSession || currentSession.role === 'VIEWER') return;
+      const inp = document.getElementById('barcodeInput');
+      if (!inp) return;
+      inp.focus();
+      inp.select();
+      if (showToast) {
+        showScanBanner('🔌 Mode <strong>Alat Scanner</strong> aktif: kursor diarahkan ke kolom scan. Tembakkan scanner atau ketik kode lalu tekan <strong>Enter</strong>.', true);
+      }
+    }
+
+    function updateAutoSyncButtonUi() {
+      const btn = document.getElementById('autoSyncToggleBtn');
+      if (!btn) return;
+      if (isAutoSyncEnabled) {
+        btn.textContent = '⚡ Live ON';
+        btn.className = 'bg-emerald-950 hover:bg-emerald-900 text-emerald-300 text-xs font-semibold px-3 py-2 rounded-xl border border-emerald-700/70 transition cursor-pointer';
+      } else {
+        btn.textContent = '⏸ Live OFF';
+        btn.className = 'bg-slate-800 hover:bg-slate-700 text-slate-400 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700 transition cursor-pointer';
+      }
+    }
+
+    function toggleAutoSync() {
+      isAutoSyncEnabled = !isAutoSyncEnabled;
+      localStorage.setItem(AUTOSYNC_STORAGE_KEY, isAutoSyncEnabled ? '1' : '0');
+      updateAutoSyncButtonUi();
+      if (isAutoSyncEnabled) {
+        runLiveSyncPoll(true);
+      }
+    }
+
+    function clearHighlightState_() {
+      highlightedRow = null;
+      focusedTargetRow = null;
+      pendingScrollRow = null;
+      if (focusClearTimer) {
+        clearTimeout(focusClearTimer);
+        focusClearTimer = null;
+      }
+    }
+
+    function triggerSingleHighlight_(rowIndex, shouldScroll = true) {
+      const targetRow = Number(rowIndex);
+      if (!targetRow) return;
+      if (focusClearTimer) clearTimeout(focusClearTimer);
+      highlightedRow = targetRow;
+      focusedTargetRow = targetRow;
+      pendingScrollRow = shouldScroll ? targetRow : null;
+
+      focusClearTimer = setTimeout(() => {
+        if (Number(focusedTargetRow) === targetRow || Number(highlightedRow) === targetRow) {
+          highlightedRow = null;
+          focusedTargetRow = null;
+          renderCards();
+        }
+      }, 2200);
+    }
+
+    function schedulePostScanSync_(keptTarget = null) {
+      if (postScanSyncTimer) clearTimeout(postScanSyncTimer);
+      postScanSyncTimer = setTimeout(() => {
+        loadData(false, loadedList => {
+          if (!keptTarget) return;
+          const matchAfterReload = (loadedList || []).find(s => Number(s.rowIndex) === Number(keptTarget.rowIndex));
+          if (matchAfterReload && (!matchAfterReload.scanCount || matchAfterReload.scanCount < keptTarget.scanCount)) {
+            matchAfterReload.lastScanAction = keptTarget.lastScanAction;
+            matchAfterReload.lastScanPic = keptTarget.lastScanPic;
+            matchAfterReload.lastScanTime = keptTarget.lastScanTime;
+            matchAfterReload.scanCount = keptTarget.scanCount;
+            matchAfterReload.scanHistory = keptTarget.scanHistory;
+            if (keptTarget.cekSampel) {
+              matchAfterReload.cekSampel = true;
+              if (keptTarget.picSample) matchAfterReload.picSample = keptTarget.picSample;
+            }
+            renderCards();
+          }
+        });
+      }, 700);
+    }
+
+    function applyIncomingSamples_(incomingList, metaObj) {
+      const prevMap = new Map(samplesData.map(s => [Number(s.rowIndex), s]));
+      samplesData = incomingList.map(s => {
+        const prev = prevMap.get(Number(s.rowIndex));
+        const incomingCount = Number(s.scanCount || 0);
+        const prevCount = Number((prev && prev.scanCount) || 0);
+        const keepPrevScan = prev && prevCount > incomingCount;
+
+        return {
+          ...s,
+          note1: String(s.note1 ?? '').trim(),
+          note2: String(s.note2 ?? '').trim(),
+          repeatNumber: s.repeatNumber || 1,
+          repeatTotal: s.repeatTotal || 1,
+          cekSampel: Boolean(s.cekSampel || (keepPrevScan && prev.cekSampel)),
+          picSample: s.picSample || (keepPrevScan ? prev.picSample : ''),
+          scanCount: keepPrevScan ? prev.scanCount : incomingCount,
+          scanHistory: keepPrevScan ? prev.scanHistory : (Array.isArray(s.scanHistory) ? s.scanHistory : []),
+          lastScanAction: keepPrevScan ? prev.lastScanAction : s.lastScanAction,
+          lastScanPic: keepPrevScan ? prev.lastScanPic : s.lastScanPic,
+          lastScanTime: keepPrevScan ? prev.lastScanTime : s.lastScanTime
+        };
+      });
+
+      const meta = metaObj || {};
+      let matchedCard = null;
+      if (meta.eventType === 'SCAN' && meta.noSampel) {
+        const targetNorm = String(meta.noSampel || '').replace(/[\s\u00A0\u200B]+/g, '').trim().toLowerCase();
+        matchedCard = samplesData.find(s =>
+          String(s.kodeSampel || '').replace(/[\s\u00A0\u200B]+/g, '').trim().toLowerCase() === targetNorm
+        );
+        if (matchedCard) {
+          triggerSingleHighlight_(matchedCard.rowIndex, false);
+        }
+        const actorLabel = meta.actorRole === 'SAMPLE' ? 'Tim Sampel' : (meta.pic || 'Tim');
+        showScanBanner(
+          `⚡ Update otomatis: <strong>${escapeHtml(meta.noSampel)}</strong> — <strong>${escapeHtml(meta.action || '')}</strong> oleh <strong>${escapeHtml(actorLabel)}</strong>${meta.time ? ` (${escapeHtml(meta.time)})` : ''}`,
+          true
+        );
+      }
+
+      populatePicDropdown();
+      renderCards();
+
+      const now = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setSyncState(`Live (${now})`, 'ok');
+
+      if (meta.eventType === 'SCAN' && meta.noSampel && !matchedCard) {
+        const fromEl = document.getElementById('filterDateFrom');
+        const toEl = document.getElementById('filterDateTo');
+        if ((fromEl && fromEl.value) || (toEl && toEl.value)) {
+          loadData(false);
+        }
+      }
+    }
+
+    async function runLiveSyncPoll(forceCheck = false) {
+      if (!isAutoSyncEnabled && !forceCheck) return;
+      if (document.hidden || isPollInFlight || isLoadInFlight || isAnyModalOpen()) return;
+
+      const fDateFrom = document.getElementById('filterDateFrom')?.value || '';
+      const fDateTo = document.getElementById('filterDateTo')?.value || '';
+      const limitSelect = document.getElementById('rowLimitSelect');
+      let limit = limitSelect ? limitSelect.value : '100';
+      if ((fDateFrom || fDateTo) && !canSatisfyDateFilterLocally(fDateFrom, fDateTo)) {
+        limit = 'ALL';
+      }
+
+      isPollInFlight = true;
+      try {
+        const res = await apiGet('sync', { rev: latestServerRev, limit, from: fDateFrom, to: fDateTo });
+        isPollInFlight = false;
+        if (!res) return;
+        if (res.rev) latestServerRev = String(res.rev);
+
+        if (res.changed) {
+          if (Array.isArray(res.samples)) {
+            applyIncomingSamples_(res.samples, res.meta || {});
+          } else {
+            loadData(false);
+          }
+        }
+      } catch (e) {
+        isPollInFlight = false;
+      }
+    }
+
+    function startLiveSyncLoop() {
+      const savedSync = localStorage.getItem(AUTOSYNC_STORAGE_KEY);
+      if (savedSync === '0') isAutoSyncEnabled = false;
+      updateAutoSyncButtonUi();
+
+      if (liveSyncTimer) clearInterval(liveSyncTimer);
+      liveSyncTimer = setInterval(() => {
+        runLiveSyncPoll(false);
+      }, 4000);
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && isAutoSyncEnabled) {
+          runLiveSyncPoll(true);
+        }
+      });
+    }
+
+    function getPicListForSession() {
+      if (!currentSession || currentSession.role === 'VIEWER') {
+        return LAB_PIC_LIST.concat(SAMPLE_PIC_LIST);
+      }
+      if (currentSession.role === 'SAMPLE') {
+        return SAMPLE_PIC_LIST.slice();
+      }
+      if (currentSession.role === 'LAB') {
+        return LAB_PIC_LIST.slice();
+      }
+      return LAB_PIC_LIST.concat(SAMPLE_PIC_LIST);
+    }
+
+    function syncPicDropdownWithRole(forceDefault = false) {
+      const select = document.getElementById('activePicSelect');
+      if (!select) return;
+
+      const isViewer = !currentSession || currentSession.role === 'VIEWER';
+      const allowedPics = getPicListForSession();
+      const savedPic = (localStorage.getItem(PIC_STORAGE_KEY) || '').trim();
+      const allowCustom = currentSession && (currentSession.role === 'LAB' || currentSession.role === 'ADMIN');
+
+      let optionsHtml = allowedPics
+        .map(name => `<option value="${escapeHtml(name)}" class="text-slate-900">${escapeHtml(name)}</option>`)
+        .join('');
+
+      if (savedPic && !allowedPics.includes(savedPic) && allowCustom) {
+        optionsHtml += `<option value="${escapeHtml(savedPic)}" class="text-slate-900">${escapeHtml(savedPic)}</option>`;
+      }
+
+      if (allowCustom) {
+        optionsHtml += `<option value="__CUSTOM__" class="text-slate-900">+ Nama Lain...</option>`;
+      }
+
+      select.innerHTML = optionsHtml;
+      select.disabled = isViewer;
+
+      if (currentSession && currentSession.role === 'SAMPLE') {
+        select.value = SAMPLE_PIC_LIST[0];
+        localStorage.setItem(PIC_STORAGE_KEY, SAMPLE_PIC_LIST[0]);
+        return;
+      }
+
+      if (!forceDefault && savedPic && allowedPics.includes(savedPic)) {
+        select.value = savedPic;
+      } else {
+        select.value = allowedPics[0] || '';
+        if (select.value) localStorage.setItem(PIC_STORAGE_KEY, select.value);
+      }
+    }
+
+    function isActionAllowed(actionName) {
+      if (!currentSession || currentSession.role === 'VIEWER') return false;
+      if (currentSession.role === 'ADMIN') return true;
+      return Array.isArray(currentSession.allowedActions) && currentSession.allowedActions.includes(actionName);
+    }
+
+    function canCheckSerahKeLab() {
+      return true;
+    }
+
+    function canCheckSelesaiLab() {
+      return true;
+    }
+
+    function togglePinForm() {
+      const box = document.getElementById('pinLoginBox');
+      if (box) box.classList.toggle('hidden');
+    }
+
+    function applySessionPermissions() {
+      const isViewer = !currentSession || currentSession.role === 'VIEWER';
+      const badge = document.getElementById('userSessionBadge');
+      const hint = document.getElementById('roleScopeHint');
+      const addBtn = document.getElementById('addSampleBtn');
+      const exportBtn = document.getElementById('exportBothBtn');
+      const camBtn = document.getElementById('toggleCameraBtn');
+      const hwBtn = document.getElementById('hardwareScannerBtn');
+      const scanBtn = document.getElementById('submitScanBtn');
+      const barcodeInp = document.getElementById('barcodeInput');
+      const locInp = document.getElementById('scanLocationInput');
+
+      const banner = document.getElementById('viewerRoleBanner');
+      const bannerTitle = document.getElementById('roleBannerTitle');
+      const bannerDesc = document.getElementById('roleBannerDesc');
+      const pinBox = document.getElementById('pinLoginBox');
+      const togglePinBtn = document.getElementById('togglePinFormBtn');
+      const logoutBtn = document.getElementById('logoutPinBtn');
+
+      if (badge) {
+        badge.textContent = `${currentSession.email} • ${currentSession.roleLabel}`;
+        badge.className = isViewer
+          ? 'text-[11px] bg-slate-800 text-amber-300 px-2.5 py-0.5 rounded-md border border-slate-700 font-semibold'
+          : 'text-[11px] bg-slate-800 text-emerald-300 px-2.5 py-0.5 rounded-md border border-slate-700 font-semibold';
+      }
+
+      if (hint) {
+        if (currentSession.role === 'SAMPLE') {
+          hint.textContent = 'Role: Tim Sampel (Tahap 1 & 4 + Serah ke Lab)';
+        } else if (currentSession.role === 'LAB') {
+          hint.textContent = 'Role: Tim Lab (Tahap 2 & 3 + Selesai Lab)';
+        } else if (currentSession.role === 'ADMIN') {
+          hint.textContent = 'Role: Admin (Akses Penuh)';
+        } else {
+          hint.textContent = 'Role: Viewer (Hanya Lihat)';
+        }
+      }
+
+      syncPicDropdownWithRole(false);
+
+      if (banner) {
+        if (isViewer) {
+          banner.className = 'bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-4 text-slate-800 space-y-2.5';
+          if (bannerTitle) bannerTitle.textContent = `Mode Viewer (Hanya Lihat Data) — ${currentSession.email}`;
+          if (bannerDesc) {
+            bannerDesc.textContent = 'Akun di luar Tim Sampel, Tim Lab, dan Admin otomatis menjadi Viewer (bisa melihat & memfilter data saja).';
+          }
+          if (togglePinBtn) togglePinBtn.classList.remove('hidden');
+          if (logoutBtn) logoutBtn.classList.add('hidden');
+        } else {
+          banner.className = 'bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 text-slate-900 space-y-2';
+          if (bannerTitle) bannerTitle.textContent = `Role Aktif: ${currentSession.roleLabel} (${currentSession.email})`;
+          if (bannerDesc) bannerDesc.textContent = 'Hak akses disesuaikan dengan peran akun yang aktif.';
+          if (pinBox) pinBox.classList.add('hidden');
+          if (togglePinBtn) togglePinBtn.classList.add('hidden');
+          if (logoutBtn) logoutBtn.classList.remove('hidden');
+        }
+      }
+
+      [camBtn, hwBtn, scanBtn, barcodeInp, locInp].forEach(el => {
+        if (!el) return;
+        el.disabled = isViewer;
+        if (isViewer) {
+          el.classList.add('opacity-50', 'cursor-not-allowed');
+        } else {
+          el.classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+      });
+
+      if (exportBtn) {
+        exportBtn.disabled = isViewer;
+        exportBtn.className = isViewer
+          ? 'bg-slate-700 text-slate-400 text-xs font-bold px-3.5 py-2 rounded-xl border border-slate-600 cursor-not-allowed opacity-60'
+          : 'bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl transition cursor-pointer';
+      }
+
+      if (addBtn) {
+        addBtn.disabled = !currentSession.canEditSample;
+        addBtn.className = currentSession.canEditSample
+          ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold px-3.5 py-2 rounded-xl shadow transition cursor-pointer'
+          : 'bg-slate-700 text-slate-400 text-xs font-bold px-3.5 py-2 rounded-xl border border-slate-600 cursor-not-allowed opacity-60';
+      }
+
+      document.querySelectorAll('.scan-step-btn').forEach(btn => {
+        const act = btn.getAttribute('data-action');
+        const allowed = !isViewer && isActionAllowed(act);
+        btn.disabled = !allowed;
+        btn.title = allowed ? act : 'Hanya tersedia untuk role yang berwenang';
+      });
+
+      const savedAction = localStorage.getItem(ACTION_STORAGE_KEY);
+      if (!isViewer && isActionAllowed(savedAction)) {
+        setScanAction(savedAction);
+      } else if (currentSession.role === 'SAMPLE') {
+        setScanAction('Sent to Micro Team');
+      } else if (currentSession.role === 'LAB' || currentSession.role === 'ADMIN') {
+        setScanAction('Received by Micro Team');
+      } else {
+        setScanAction(currentScanAction);
+      }
+    }
+
+    async function submitPinLogin() {
+      const emailVal = (document.getElementById('loginEmailInput')?.value || '').trim().toLowerCase();
+      const pinVal = (document.getElementById('loginPinInput')?.value || '').trim();
+      if (!emailVal || !pinVal) {
+        alert('Masukkan email terdaftar dan PIN terlebih dahulu.');
+        return;
+      }
+
+      try {
+        const res = await apiPost('login', { email: emailVal, pin: pinVal });
+        if (res && res.error) return alert(res.error);
+        currentSession = res || currentSession;
+        if (res && res.authToken) {
+          sessionStorage.setItem(AUTH_TOKEN_KEY, res.authToken);
+        }
+        document.getElementById('loginPinInput').value = '';
+        applySessionPermissions();
+        renderCards();
+        focusHardwareScannerInput(false);
+      } catch (err) {
+        alert(err.message || 'Email atau PIN tidak valid.');
+      }
+    }
+
+    function clearSavedAuth() {
+      sessionStorage.removeItem(AUTH_TOKEN_KEY);
+      currentSession = {
+        email: 'viewer-umum',
+        source: 'viewer_default',
+        role: 'VIEWER',
+        roleLabel: 'Viewer (Hanya Lihat)',
+        isAllowed: true,
+        canViewData: true,
+        canExport: false,
+        allowedActions: [],
+        canToggleLab: false,
+        canEditSample: false,
+        canUpdateStatus: false,
+        authToken: ''
+      };
+      applySessionPermissions();
+      renderCards();
+    }
+
+    async function initSessionAndLoad() {
+      const limitSelect = document.getElementById('rowLimitSelect');
+      if (limitSelect && !document.getElementById('filterDateFrom')?.value && !document.getElementById('filterDateTo')?.value) {
+        limitSelect.value = '100';
+      }
+
+      const cached = readFastCache_();
+      if (cached) {
+        samplesData = cached.items;
+        populatePicDropdown();
+        renderCards();
+        const ageSec = Math.round((Date.now() - cached.ts) / 1000);
+        setSyncState(`Cache cepat (${ageSec}d lalu) • Menyinkronkan...`, 'loading');
+      }
+
+      loadData(false, () => {
+        setTimeout(() => runLiveSyncPoll(false), 1500);
+      });
+
+      const savedToken = getSavedAuthToken();
+      try {
+        const sess = await apiGet('session', { authToken: savedToken });
+        if (sess && !sess.error) {
+          currentSession = sess;
+          if (sess.authToken) sessionStorage.setItem(AUTH_TOKEN_KEY, sess.authToken);
+        }
+      } catch (e) {}
+      applySessionPermissions();
+      if (samplesData.length > 0) renderCards();
+    }
+
+    function normalizeToIsoDate(val) {
+      if (!val) return '';
+      const str = String(val).trim();
+
+      const isoMatch = str.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (isoMatch) {
+        return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+      }
+
+      const dmyMatch = str.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+      if (dmyMatch) {
+        return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
+      }
+
+      const parsed = new Date(str);
+      if (!isNaN(parsed.getTime())) {
+        const y = parsed.getFullYear();
+        const m = String(parsed.getMonth() + 1).padStart(2, '0');
+        const d = String(parsed.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+      return '';
+    }
+
+    function canSatisfyDateFilterLocally(fDateFrom, fDateTo) {
+      if (!Array.isArray(samplesData) || samplesData.length === 0) return false;
+      const limitSelect = document.getElementById('rowLimitSelect');
+      if (limitSelect && String(limitSelect.value).toUpperCase() === 'ALL') return true;
+
+      const isoDates = samplesData
+        .map(s => normalizeToIsoDate(s.tanggal))
+        .filter(Boolean);
+      if (isoDates.length === 0) return false;
+
+      const minLoadedIso = isoDates.reduce((min, cur) => (cur < min ? cur : min), isoDates[0]);
+      if (!fDateFrom) return true;
+      return fDateFrom >= minLoadedIso;
+    }
+
+    function handleDateFilterChange() {
+      const fDateFrom = document.getElementById('filterDateFrom')?.value || '';
+      const fDateTo = document.getElementById('filterDateTo')?.value || '';
+      const localReady = canSatisfyDateFilterLocally(fDateFrom, fDateTo);
+
+      if (localReady) {
+        renderCards();
+        clearTimeout(dateFilterTimer);
+        return;
+      }
+
+      clearTimeout(dateFilterTimer);
+      dateFilterTimer = setTimeout(() => {
+        loadData(false);
+      }, 280);
+    }
+
+    function clearDateFilter() {
+      clearTimeout(dateFilterTimer);
+      const fromEl = document.getElementById('filterDateFrom');
+      const toEl = document.getElementById('filterDateTo');
+      const limitSelect = document.getElementById('rowLimitSelect');
+      if (fromEl) fromEl.value = '';
+      if (toEl) toEl.value = '';
+      if (limitSelect && limitSelect.value === 'ALL') limitSelect.value = '100';
+      loadData(false);
+    }
+
+    function toggleSoundBeep() {
+      isBeepEnabled = !isBeepEnabled;
+      const btn = document.getElementById('soundToggleBtn');
+      if (btn) {
+        btn.textContent = isBeepEnabled ? '🔊 Beep ON' : '🔇 Beep OFF';
+        btn.className = isBeepEnabled
+          ? 'bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700 transition cursor-pointer'
+          : 'bg-slate-800 hover:bg-slate-700 text-slate-400 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700 transition cursor-pointer';
+      }
+      if (isBeepEnabled) playScanBeep(true);
+    }
+
+    function playScanBeep(isSuccess = true) {
+      if (!isBeepEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!audioCtxInstance) audioCtxInstance = new AudioCtx();
+        if (audioCtxInstance.state === 'suspended') audioCtxInstance.resume();
+
+        const now = audioCtxInstance.currentTime;
+        const osc = audioCtxInstance.createOscillator();
+        const gain = audioCtxInstance.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(isSuccess ? 1046.5 : 260, now);
+        gain.gain.setValueAtTime(isSuccess ? 0.14 : 0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + (isSuccess ? 0.12 : 0.22));
+        osc.connect(gain);
+        gain.connect(audioCtxInstance.destination);
+        osc.start(now);
+        osc.stop(now + (isSuccess ? 0.13 : 0.23));
+      } catch (e) {}
+    }
+
+    function focusSampleCard(rowIndex) {
+      const targetNum = Number(rowIndex);
+      if (!targetNum) return;
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          const cardEl = document.querySelector(`[data-row-index="${targetNum}"]`);
+          if (cardEl) {
+            cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }, 60);
+      });
+    }
+
+    function setScanAction(actionName) {
+      if (!isActionAllowed(actionName)) return;
+      currentScanAction = actionName;
+      localStorage.setItem(ACTION_STORAGE_KEY, actionName);
+      document.querySelectorAll('.scan-step-btn').forEach(btn => {
+        const btnAction = btn.getAttribute('data-action');
+        const allowed = !(!currentSession || currentSession.role === 'VIEWER') && isActionAllowed(btnAction);
+        const active = allowed && btnAction === actionName;
+        if (!allowed) {
+          btn.className = 'scan-step-btn px-2.5 py-2 rounded-lg text-[11px] font-bold transition text-center text-slate-300 bg-slate-100 cursor-not-allowed opacity-55';
+        } else if (active) {
+          btn.className = 'scan-step-btn px-2.5 py-2 rounded-lg text-[11px] font-extrabold transition cursor-pointer text-center bg-teal-700 text-white shadow';
+        } else {
+          btn.className = 'scan-step-btn px-2.5 py-2 rounded-lg text-[11px] font-bold transition cursor-pointer text-center text-slate-600 hover:bg-white';
+        }
+      });
+      if (samplesData.length > 0) renderCards();
+    }
+
+    function initActivePic() {
+      syncPicDropdownWithRole(false);
+      document.getElementById('scanLocationInput').value = localStorage.getItem(LOC_STORAGE_KEY) || '';
+      setScanAction(localStorage.getItem(ACTION_STORAGE_KEY) || 'Received by Micro Team');
+    }
+
+    function saveScanLocationDraft() { localStorage.setItem(LOC_STORAGE_KEY, document.getElementById('scanLocationInput').value); }
+    function getScanLocation() { return (document.getElementById('scanLocationInput').value || '').trim(); }
+    function getCurrentActivePic() { return document.getElementById('activePicSelect').value || getPicListForSession()[0] || ''; }
+
+    function saveActivePic() {
+      const select = document.getElementById('activePicSelect');
+      if (select.value === '__CUSTOM__') {
+        const customName = prompt('Ketik nama/inisial PIC baru:');
+        if (customName && customName.trim()) {
+          const clean = customName.trim();
+          const opt = new Option(clean, clean);
+          opt.className = 'text-slate-900';
+          select.insertBefore(opt, select.lastElementChild);
+          select.value = clean;
+          localStorage.setItem(PIC_STORAGE_KEY, clean);
+        } else {
+          syncPicDropdownWithRole(false);
+        }
+      } else {
+        localStorage.setItem(PIC_STORAGE_KEY, select.value);
+      }
+    }
+
+    function handleBarcodeKey(e) {
+      if (e.key === 'Enter' || e.keyCode === 13) {
+        e.preventDefault();
+        const inp = document.getElementById('barcodeInput');
+        const val = inp ? inp.value : '';
+        if (inp) inp.value = '';
+        processBarcodeScan(val, { source: 'scanner' });
+        if (inp && !inp.disabled) {
+          setTimeout(() => inp.focus(), 20);
+        }
+      }
+    }
+
+    function normalizeScannedCode(raw) {
+      const cleaned = String(raw || '').replace(/[\r\n]+/g, ' ').trim();
+      if (!cleaned) return '';
+      const firstToken = cleaned.split(/[|;\t]+/)[0].trim();
+      const sampleCodeMatch = firstToken.match(/\b\d{3}\.[A-Za-z0-9]+\.\d+(?:[-/][A-Za-z0-9]+)?\b/);
+      if (sampleCodeMatch) return sampleCodeMatch[0].trim();
+      return firstToken;
+    }
+
+    function showScanBanner(message, isSuccess = true) {
+      const banner = document.getElementById('lastScanBanner');
+      const textEl = document.getElementById('lastScanText');
+      banner.className = isSuccess
+        ? 'bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 text-xs flex items-center justify-between gap-2'
+        : 'bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 text-xs flex items-center justify-between gap-2';
+      textEl.className = isSuccess ? 'text-emerald-950 font-semibold' : 'text-amber-900 font-semibold';
+      textEl.innerHTML = message;
+      banner.classList.remove('hidden');
+    }
+
+    async function toggleCameraScanner() {
+      if (!isActionAllowed(currentScanAction)) return;
+      if (isCameraRunning || isStartingCamera) {
+        await stopCameraScanner();
+      } else {
+        await startCameraScanner();
+      }
+    }
+
+    async function populateCameras() {
+      try {
+        if (!window.Html5Qrcode || typeof Html5Qrcode.getCameras !== 'function') return;
+        const devices = await Html5Qrcode.getCameras();
+        const select = document.getElementById('cameraSelect');
+        if (devices && devices.length > 0 && select) {
+          const prevVal = select.value;
+          select.innerHTML = '<option value="">Kamera Belakang (Otomatis)</option>' +
+            devices.map((d, idx) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.label || 'Kamera ' + (idx + 1))}</option>`).join('');
+          if (prevVal && devices.some(d => d.id === prevVal)) {
+            select.value = prevVal;
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function startCameraScanner() {
+      if (isStartingCamera) return;
+      isStartingCamera = true;
+
+      const panel = document.getElementById('cameraPanel');
+      const btn = document.getElementById('toggleCameraBtn');
+      const readerEl = document.getElementById('qrReader');
+
+      panel.classList.remove('hidden');
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        isStartingCamera = false;
+        showScanBanner('⚠️ Browser tidak mendukung akses kamera pada halaman ini. Anda tetap bisa memakai <strong>Alat Scanner</strong> atau tombol <strong>⚡ Catat Scan</strong> di card.', false);
+        return;
+      }
+
+      if (!window.Html5Qrcode) {
+        isStartingCamera = false;
+        showScanBanner('⚠️ Library kamera belum termuat.', false);
+        return;
+      }
+
+      try {
+        if (html5QrCode) {
+          try { await html5QrCode.stop(); } catch (e) {}
+          try { await html5QrCode.clear(); } catch (e) {}
+          html5QrCode = null;
+        }
+        if (readerEl) readerEl.innerHTML = '';
+
+        await populateCameras();
+        const selectedCamId = (document.getElementById('cameraSelect')?.value || '').trim();
+        const cameraConfig = selectedCamId || { facingMode: 'environment' };
+
+        html5QrCode = new Html5Qrcode('qrReader');
+        const scanConfig = {
+          fps: 12,
+          qrbox: { width: 250, height: 140 },
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39,
+            Html5QrcodeSupportedFormats.CODE_93, Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.EAN_8, Html5QrcodeSupportedFormats.UPC_A,
+            Html5QrcodeSupportedFormats.UPC_E, Html5QrcodeSupportedFormats.CODABAR,
+            Html5QrcodeSupportedFormats.ITF, Html5QrcodeSupportedFormats.QR_CODE,
+            Html5QrcodeSupportedFormats.DATA_MATRIX
+          ]
+        };
+
+        const onScanSuccess = async (decodedText) => {
+          const now = Date.now();
+          const norm = normalizeScannedCode(decodedText).toLowerCase();
+          if (norm && norm === lastScannedCooldown.code && (now - lastScannedCooldown.time) < 2500) return;
+          lastScannedCooldown = { code: norm, time: now };
+          processBarcodeScan(decodedText, { source: 'camera' });
+          if (!document.getElementById('continuousScanToggle')?.checked) {
+            await stopCameraScanner();
+          }
+        };
+
+        await html5QrCode.start(cameraConfig, scanConfig, onScanSuccess, () => {});
+        isCameraRunning = true;
+        if (btn) btn.textContent = '📷 Aktif';
+      } catch (err) {
+        isCameraRunning = false;
+        if (btn) btn.textContent = '📷 Kamera';
+        const msg = String((err && (err.message || err.name)) || err || 'Gagal membuka kamera');
+        showScanBanner(`⚠️ Gagal buka kamera: ${escapeHtml(msg)} — Anda tetap bisa scan menggunakan <strong>Alat Scanner</strong> atau tombol <strong>⚡ Catat Scan</strong> di card.`, false);
+      } finally {
+        isStartingCamera = false;
+      }
+    }
+
+    async function stopCameraScanner() {
+      const panel = document.getElementById('cameraPanel');
+      const btn = document.getElementById('toggleCameraBtn');
+      const readerEl = document.getElementById('qrReader');
+
+      if (html5QrCode) {
+        try {
+          if (isCameraRunning) {
+            await html5QrCode.stop();
+          }
+        } catch (e) {}
+        try {
+          await html5QrCode.clear();
+        } catch (e) {}
+        html5QrCode = null;
+      }
+
+      if (readerEl) {
+        readerEl.querySelectorAll('video').forEach(vid => {
+          try {
+            if (vid.srcObject && vid.srcObject.getTracks) {
+              vid.srcObject.getTracks().forEach(t => {
+                try { t.stop(); } catch (e) {}
+              });
+            }
+            vid.srcObject = null;
+          } catch (e) {}
+        });
+      }
+
+      isCameraRunning = false;
+      if (panel) panel.classList.add('hidden');
+      if (btn) btn.textContent = '📷 Kamera';
+    }
+
+    async function restartCameraIfRunning() {
+      if (isCameraRunning) {
+        await stopCameraScanner();
+        await startCameraScanner();
+      }
+    }
+
+    function pickTargetSampleForScan_(codeLower, rawFullTextLower = '', forcedRowIndex = null) {
+      if (forcedRowIndex !== null && forcedRowIndex !== undefined && forcedRowIndex !== '') {
+        const byRow = samplesData.find(s => Number(s.rowIndex) === Number(forcedRowIndex));
+        if (byRow) return byRow;
+      }
+
+      let matches = samplesData.filter(s => s.kodeSampel.trim().toLowerCase() === codeLower);
+      if (matches.length === 0) matches = samplesData.filter(s => s.kodeSampel.trim().toLowerCase().includes(codeLower));
+      if (matches.length === 0 && rawFullTextLower) {
+        matches = samplesData.filter(s => {
+          const kd = s.kodeSampel.trim().toLowerCase();
+          const mt = (s.matriks || '').trim().toLowerCase();
+          return (kd && rawFullTextLower.includes(kd)) || (mt && rawFullTextLower.includes(mt));
+        });
+      }
+      if (matches.length === 0) return null;
+
+      const ordered = matches.slice().sort((a, b) => Number(a.rowIndex) - Number(b.rowIndex));
+      const unfinished = ordered.find(m => !m.cekLab);
+      if (unfinished) return unfinished;
+      return ordered[ordered.length - 1];
+    }
+
+    function quickScanCardByRow(rowIndex, kodeSampel) {
+      if (!isActionAllowed(currentScanAction)) {
+        playScanBeep(false);
+        showScanBanner(`❌ Mode Viewer atau tahap <strong>${escapeHtml(currentScanAction)}</strong> tidak diizinkan untuk akun ini.`, false);
+        return;
+      }
+      processBarcodeScan(kodeSampel, { source: 'card-quick', rowIndex });
+    }
+
+    async function processBarcodeScan(rawVal, metaOpts = {}) {
+      const actionToRun = metaOpts.overrideAction || currentScanAction;
+      const bypassRoleCheck = Boolean(metaOpts.bypassRoleCheck);
+      if (!bypassRoleCheck && !isActionAllowed(actionToRun)) {
+        playScanBeep(false);
+        showScanBanner(`❌ Mode Viewer atau tahap <strong>${escapeHtml(actionToRun)}</strong> tidak diizinkan untuk akun ini.`, false);
+        return;
+      }
+
+      const sourceText = rawVal !== undefined ? rawVal : document.getElementById('barcodeInput').value;
+      const code = normalizeScannedCode(sourceText);
+      if (rawVal === undefined) document.getElementById('barcodeInput').value = '';
+      if (!code) return;
+
+      const scanSourceLabel = metaOpts.source === 'camera'
+        ? 'Kamera'
+        : (metaOpts.source === 'checkbox-serah'
+          ? 'Checkbox Serah ke Lab'
+          : (metaOpts.source === 'checkbox-selesai-lab'
+            ? 'Checkbox Selesai Lab'
+            : (metaOpts.source === 'card-quick' ? '1-Klik Card' : 'Scanner / Input')));
+
+      const codeLower = code.toLowerCase();
+      const rawLower = String(sourceText || '').trim().toLowerCase();
+      const activePic = getCurrentActivePic();
+      const scanLoc = getScanLocation();
+      const target = pickTargetSampleForScan_(codeLower, rawLower, metaOpts.rowIndex);
+      const nowPreview = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+      if (!metaOpts.silentBeep) {
+        playScanBeep(Boolean(target));
+      }
+
+      if (target) {
+        if (actionToRun === 'Sent to Micro Team') {
+          target.cekSampel = true;
+          target.picSample = activePic;
+        }
+        if (actionToRun === 'Received by Micro Team' && (currentSession.canToggleLab || bypassRoleCheck)) {
+          target.cekLab = true;
+          target.picLab = activePic;
+        }
+        if (scanLoc && currentSession.canEditSample) target.keterangan = scanLoc;
+        target.lastScanAction = actionToRun;
+        target.lastScanPic = activePic;
+        target.lastScanTime = nowPreview;
+        target.scanCount = (target.scanCount || 0) + 1;
+        target.scanHistory = target.scanHistory || [];
+        target.scanHistory.push({
+          kodeLab: target.lab || 'MIKROBIOLOGI',
+          qrSampel: code,
+          noSampel: target.kodeSampel,
+          tanggalScan: nowPreview,
+          namaPic: activePic,
+          status: target.status || 'RETEST',
+          action: actionToRun,
+          testCycle: target.repeatNumber || 1
+        });
+        saveFastCache_(samplesData);
+        triggerSingleHighlight_(target.rowIndex, !metaOpts.noScroll);
+        populatePicDropdown();
+        renderCards();
+        if (!metaOpts.noScroll) {
+          focusSampleCard(target.rowIndex);
+        }
+      }
+
+      const labelNo = target ? target.kodeSampel : code;
+      const cycleTag = target && (target.repeatTotal || 1) > 1 ? ` [Uji Ke-${target.repeatNumber || 1}]` : '';
+      const labelMatriks = target ? (target.matriks || '-') : '(Tidak di Tab M)';
+      const labelParam = target ? (target.parameterUji || '-') : '-';
+      const combinedKet = [target ? target.keterangan : '', scanLoc].filter(Boolean).join(' | ') || '-';
+
+      showScanBanner(
+        `✅ [${escapeHtml(scanSourceLabel)}] <strong>${escapeHtml(actionToRun)}</strong> • No: <strong>${escapeHtml(labelNo + cycleTag)}</strong> • Matriks: <strong>${escapeHtml(labelMatriks)}</strong> • Parameter: <strong>${escapeHtml(labelParam)}</strong> • Keterangan: <strong>${escapeHtml(combinedKet)}</strong> • PIC: <strong>${escapeHtml(activePic)}</strong>`,
+        true
+      );
+      setSyncState(`Mencatat ${actionToRun}...`, 'loading');
+
+      try {
+        const res = await apiPost('scan', {
+          authToken: getActiveAuthToken(),
+          rowIndex: target ? target.rowIndex : '',
+          kodeLab: target ? (target.lab || 'MIKROBIOLOGI') : 'MIKROBIOLOGI',
+          qrSampel: code,
+          noSampel: target ? target.kodeSampel : code,
+          namaPic: activePic,
+          status: target ? (target.status || 'RETEST') : 'RETEST',
+          action: actionToRun,
+          scanLocation: scanLoc
+        });
+        if (res && res.error) throw new Error(res.error);
+        setSyncState(`Tercatat (${nowPreview})`, 'ok');
+        if (target) {
+          const confirmedTime = (res && res.tanggalScan) || nowPreview;
+          target.lastScanTime = confirmedTime;
+          if (actionToRun === 'Sent to Micro Team' && res && typeof res.cekSampel === 'boolean') {
+            target.cekSampel = res.cekSampel;
+          }
+          if (target.scanHistory && target.scanHistory.length > 0) {
+            target.scanHistory[target.scanHistory.length - 1].tanggalScan = confirmedTime;
+          }
+          saveFastCache_(samplesData);
+          schedulePostScanSync_(Object.assign({}, target));
+        } else {
+          schedulePostScanSync_(null);
+        }
+      } catch (err) {
+        playScanBeep(false);
+        setSyncState('Gagal catat scan', 'error');
+        showScanBanner(`❌ Gagal mencatat scan <strong>${escapeHtml(code)}</strong>: ${escapeHtml(err.message)}`, false);
+      }
+    }
+
+    function setSyncState(text, type = 'ok') {
+      const el = document.getElementById('syncIndicator');
+      if (type === 'loading') el.innerHTML = `<span class="loader-spin"></span> ${text}`;
+      else if (type === 'error') el.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span> ${text}`;
+      else el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> ${text}`;
+    }
+
+    async function loadData(manual = false, onAfterLoad = null) {
+      if (isLoadInFlight) return;
+      const fDateFrom = document.getElementById('filterDateFrom')?.value || '';
+      const fDateTo = document.getElementById('filterDateTo')?.value || '';
+      const limitSelect = document.getElementById('rowLimitSelect');
+      const hasDateFilter = Boolean(fDateFrom || fDateTo);
+
+      let limit = limitSelect ? limitSelect.value : '100';
+      if (hasDateFilter && !canSatisfyDateFilterLocally(fDateFrom, fDateTo)) {
+        limit = 'ALL';
+      }
+
+      isLoadInFlight = true;
+      setSyncState(
+        hasDateFilter ? 'Menyaring data...' : (manual ? 'Refresh cepat...' : 'Memuat data...'),
+        'loading'
+      );
+
+      try {
+        const data = await apiGet('samples', {
+          limit,
+          from: fDateFrom,
+          to: fDateTo,
+          manual: manual ? '1' : '0'
+        });
+        isLoadInFlight = false;
+        if (data && !Array.isArray(data) && data.error) throw new Error(data.error);
+
+        samplesData = (Array.isArray(data) ? data : []).map(s => ({
+          ...s,
+          note1: String(s.note1 ?? '').trim(),
+          note2: String(s.note2 ?? '').trim(),
+          repeatNumber: s.repeatNumber || 1,
+          repeatTotal: s.repeatTotal || 1,
+          scanHistory: Array.isArray(s.scanHistory) ? s.scanHistory : []
+        }));
+
+        if (!hasDateFilter && limit !== 'ALL') {
+          saveFastCache_(samplesData);
+        }
+
+        populatePicDropdown();
+        renderCards();
+        const now = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        setSyncState(`Tersinkron (${now})`, 'ok');
+        if (typeof onAfterLoad === 'function') onAfterLoad(samplesData);
+      } catch (err) {
+        isLoadInFlight = false;
+        setSyncState('Gagal memuat', 'error');
+        if (samplesData.length === 0) {
+          const grid = document.getElementById('cardsGrid');
+          if (grid) {
+            grid.innerHTML = `<div class="col-span-full py-10 text-center text-rose-600 text-sm bg-white rounded-2xl border border-rose-200">Gagal membaca data: ${escapeHtml(err.message || err)}</div>`;
+          }
+        }
+      }
+    }
+
+    function populatePicDropdown() {
+      const select = document.getElementById('filterPicLab');
+      const current = select.value;
+      const pics = [...new Set(samplesData.map(s => (s.picLab || '').trim()).filter(Boolean))].sort();
+      select.innerHTML = '<option value="">Semua PIC Lab</option>' +
+        pics.map(p => `<option value="${escapeHtml(p)}" ${p === current ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('');
+    }
+
+    function getActionBadge(action) {
+      if (!action) return `<span class="text-[11px] bg-slate-100 text-slate-500 px-2 py-0.5 rounded-md font-medium">Belum ada scan</span>`;
+      if (action === 'Received by Micro Team') return `<span class="text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-md">${escapeHtml(action)}</span>`;
+      if (action === 'Returned to Sample Team') return `<span class="text-[11px] bg-sky-100 text-sky-800 font-bold px-2 py-0.5 rounded-md">${escapeHtml(action)}</span>`;
+      return `<span class="text-[11px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded-md">${escapeHtml(action)}</span>`;
+    }
+
+    function renderNoteBadges(note1, note2) {
+      const notes = [note1, note2]
+        .map(n => String(n ?? '').trim())
+        .filter(Boolean);
+
+      if (notes.length === 0) return '';
+
+      return notes.map((txt, idx) => {
+        const prefix = notes.length > 1 ? `Note ${idx + 1}: ` : 'Note: ';
+        const isHabis = /\bhabis\b/i.test(txt);
+
+        const badgeClass = isHabis
+          ? 'bg-rose-100 text-rose-800 border-rose-200'
+          : 'bg-indigo-100 text-indigo-800 border-indigo-200';
+
+        const icon = isHabis ? '⚠️' : '📝';
+
+        return `<span class="text-[11px] font-extrabold border px-2 py-0.5 rounded-md ${badgeClass}">${icon} ${escapeHtml(prefix + txt)}</span>`;
+      }).join('');
+    }
+
+    function escapeJsSingle(str) {
+      return String(str ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/\r?\n/g, ' ');
+    }
+
+    function renderRepeatHistoryList(list, activeRowIndex, expectedBadgeTotal = 0) {
+      const bodyEl = document.getElementById('repeatHistoryBody');
+      if (!bodyEl) return;
+
+      if (!Array.isArray(list) || list.length === 0) {
+        bodyEl.innerHTML = `<p class="text-slate-400 text-center py-6">Tidak ditemukan riwayat retest lain untuk kode ini.</p>`;
+        return;
+      }
+
+      const mismatchNotice = expectedBadgeTotal > list.length
+        ? `<div class="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+             ⚠️ Badge pada card menunjukkan <strong>${expectedBadgeTotal}x</strong>, namun di Tab "M" saat ini terdeteksi <strong>${list.length} baris</strong> dengan kode sampel yang sama.
+           </div>`
+        : '';
+
+      bodyEl.innerHTML = mismatchNotice + list.map(entry => {
+        const isCurrent = Number(entry.rowIndex) === Number(activeRowIndex);
+        const inLoadedGrid = samplesData.some(s => Number(s.rowIndex) === Number(entry.rowIndex));
+
+        return `
+          <div class="rounded-xl border ${isCurrent ? 'border-amber-400 bg-amber-50/50' : 'border-slate-200 bg-white'} p-3.5 flex items-start justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md ${isCurrent ? 'bg-amber-500 text-white' : 'bg-slate-800 text-white'}">
+                  Ke-${entry.repeatNumber} / ${entry.repeatTotal}
+                </span>
+                <span class="text-xs font-extrabold text-slate-900">📅 ${escapeHtml(entry.tanggal || '(Tanggal kosong)')}</span>
+                <span class="text-[11px] font-mono text-slate-400">#${entry.rowIndex}</span>
+                ${isCurrent ? `<span class="text-[10px] font-bold bg-amber-200/80 text-amber-950 px-1.5 py-0.5 rounded">Card Ini</span>` : ''}
+              </div>
+              <p class="text-xs font-semibold text-slate-700">${escapeHtml(entry.matriks || '-')} • <span class="text-teal-700">${escapeHtml(entry.parameterUji || '-')}</span></p>
+              <div class="flex items-center gap-2 flex-wrap text-[11px] text-slate-500">
+                <span>Status: <strong class="text-slate-700">${escapeHtml(entry.status || 'RETEST')}</strong></span>
+                <span>•</span>
+                <span>${entry.cekLab ? `<strong class="text-emerald-700">✓ Selesai Lab</strong>${entry.picLab ? ` (${escapeHtml(entry.picLab)})` : ''}` : '<span class="text-amber-700">Belum Selesai Lab</span>'}</span>
+              </div>
+            </div>
+
+            ${!isCurrent
+              ? `<button type="button" onclick="jumpToRetestRow(${entry.rowIndex}, ${inLoadedGrid})" class="text-[11px] font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1.5 rounded-lg shrink-0 cursor-pointer">${inLoadedGrid ? 'Lihat Card &rarr;' : 'Muat & Lihat &rarr;'}</button>`
+              : ''
+            }
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function openRepeatHistoryModal(kodeSampel, currentRowIndex, expectedBadgeTotal = 0) {
+      const modal = document.getElementById('repeatHistoryModal');
+      const titleEl = document.getElementById('repeatModalTitle');
+      const subEl = document.getElementById('repeatModalSubtitle');
+      const bodyEl = document.getElementById('repeatHistoryBody');
+
+      if (!modal) return;
+      titleEl.textContent = `Riwayat Retest — ${kodeSampel || '-'}`;
+      subEl.textContent = `Daftar tanggal kemunculan nomor sampel di Tab "M" (sedang melihat baris #${currentRowIndex})`;
+
+      const normTarget = String(kodeSampel || '').replace(/[\s\u00A0\u200B]+/g, '').trim().toLowerCase();
+      const localMatches = samplesData
+        .filter(s => String(s.kodeSampel || '').replace(/[\s\u00A0\u200B]+/g, '').trim().toLowerCase() === normTarget)
+        .sort((a, b) => Number(a.rowIndex) - Number(b.rowIndex))
+        .map((s, idx, arr) => ({
+          rowIndex: s.rowIndex,
+          kodeSampel: s.kodeSampel,
+          tanggal: s.tanggal,
+          matriks: s.matriks,
+          parameterUji: s.parameterUji,
+          status: s.status,
+          cekLab: Boolean(s.cekLab),
+          picLab: s.picLab || '',
+          repeatNumber: idx + 1,
+          repeatTotal: Math.max(arr.length, Number(expectedBadgeTotal) || 1)
+        }));
+
+      if (localMatches.length > 0) {
+        renderRepeatHistoryList(localMatches, currentRowIndex, expectedBadgeTotal);
+      } else {
+        bodyEl.innerHTML = `<p class="text-slate-400 text-center py-6"><span class="loader-spin mr-1.5"></span> Memuat riwayat retest dari Tab "M"...</p>`;
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      try {
+        const serverRes = await apiGet('retestHistory', { kodeSampel });
+        const items = Array.isArray(serverRes && serverRes.items)
+          ? serverRes.items
+          : (Array.isArray(serverRes) ? serverRes : []);
+        if (items.length > 0) {
+          renderRepeatHistoryList(items, currentRowIndex, expectedBadgeTotal);
+        } else if (localMatches.length === 0) {
+          bodyEl.innerHTML = `<p class="text-slate-400 text-center py-6">Tidak ditemukan riwayat retest untuk kode ini.</p>`;
+        }
+      } catch (e) {
+        if (localMatches.length === 0) {
+          bodyEl.innerHTML = `<p class="text-rose-600 text-center py-6">Gagal memuat riwayat retest dari spreadsheet.</p>`;
+        }
+      }
+    }
+
+    function closeRepeatHistoryModal() {
+      const modal = document.getElementById('repeatHistoryModal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function jumpToRetestRow(rowIndex, alreadyInGrid = true) {
+      const targetRow = Number(rowIndex);
+      closeRepeatHistoryModal();
+      triggerSingleHighlight_(targetRow, true);
+
+      if (alreadyInGrid) {
+        renderCards();
+        focusSampleCard(targetRow);
+        return;
+      }
+
+      const limitSelect = document.getElementById('rowLimitSelect');
+      if (limitSelect && limitSelect.value !== 'ALL') {
+        limitSelect.value = 'ALL';
+      }
+      loadData(true, () => {
+        focusSampleCard(targetRow);
+      });
+    }
+
+    function renderCards() {
+      const q = document.getElementById('searchInput').value.toLowerCase().trim();
+      const fDateFrom = document.getElementById('filterDateFrom')?.value || '';
+      const fDateTo = document.getElementById('filterDateTo')?.value || '';
+      const fStatus = document.getElementById('filterStatus')?.value || '';
+      const fAction = document.getElementById('filterScanAction').value;
+      const fProg = document.getElementById('filterProgress').value;
+      const fPic = document.getElementById('filterPicLab').value;
+
+      const filtered = samplesData.filter(s => {
+        const itemIsoDate = normalizeToIsoDate(s.tanggal);
+        if (fDateFrom && (!itemIsoDate || itemIsoDate < fDateFrom)) return false;
+        if (fDateTo && (!itemIsoDate || itemIsoDate > fDateTo)) return false;
+
+        if (fStatus && (s.status || 'RETEST').trim() !== fStatus) return false;
+        if (fAction === 'NONE' && (s.scanCount || 0) > 0) return false;
+        if (fAction && fAction !== 'NONE' && s.lastScanAction !== fAction) return false;
+        if (fProg === 'UNCHECKED_LAB' && s.cekLab) return false;
+        if (fProg === 'CHECKED_LAB' && !s.cekLab) return false;
+        if (fProg === 'HAS_NOTE' && !String(s.note1 ?? '').trim() && !String(s.note2 ?? '').trim()) return false;
+        if (fPic && (s.picLab || '').trim() !== fPic) return false;
+
+        if (!q) return true;
+        const hay = [
+          s.kodeSampel, s.matriks, s.parameterUji, s.keterangan,
+          s.status, s.picLab, s.picSample, s.note1, s.note2, s.lastScanAction, s.tanggal
+        ].join(' ').toLowerCase();
+        return hay.includes(q);
+      });
+
+      const isDateFiltered = Boolean(fDateFrom || fDateTo);
+      const kpiSource = isDateFiltered ? filtered : samplesData;
+      const total = kpiSource.length;
+      const done = kpiSource.filter(s => s.cekLab).length;
+      const pending = total - done;
+      const scanned4x = kpiSource.filter(s => (s.scanCount || 0) > 0).length;
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiPending').textContent = pending;
+      document.getElementById('kpiScanned4x').textContent = scanned4x;
+      document.getElementById('kpiDone').textContent = done;
+
+      const grid = document.getElementById('cardsGrid');
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full py-10 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">Tidak ada data yang cocok dengan filter.</div>`;
+        clearHighlightState_();
+        return;
+      }
+
+      const canSerah = canCheckSerahKeLab();
+      const canLab = canCheckSelesaiLab();
+      const canEdit = Boolean(currentSession && currentSession.canEditSample);
+      const canStatus = Boolean(currentSession && currentSession.canUpdateStatus);
+      const canQuickScan = Boolean(isActionAllowed(currentScanAction));
+
+      const flashRowNow = highlightedRow;
+      const focusRowNow = focusedTargetRow;
+
+      grid.innerHTML = filtered.map(s => {
+        const isFlash = Number(flashRowNow) === Number(s.rowIndex);
+        const isTargeted = isFlash || Number(focusRowNow) === Number(s.rowIndex);
+        const scanCountVal = s.scanCount || 0;
+        const scanBadge = `<button type="button" onclick="openHistoryModal(${s.rowIndex})" class="text-[11px] font-bold text-sky-700 hover:text-sky-900 flex items-center gap-1 cursor-pointer"><span>🕒 Riwayat (${scanCountVal}x)</span></button>`;
+
+        const repeatTotal = s.repeatTotal || 1;
+        const repeatNumber = s.repeatNumber || 1;
+        const repeatBadge = repeatTotal > 1
+          ? `<button type="button" onclick="openRepeatHistoryModal('${escapeJsSingle(s.kodeSampel)}', ${s.rowIndex}, ${repeatTotal})" class="text-[11px] font-extrabold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-md transition cursor-pointer" title="Klik untuk melihat tanggal-tanggal retest nomor sampel ini">🔁 Diulang ${repeatTotal}x (Ke-${repeatNumber})</button>`
+          : `<span class="text-[11px] font-semibold bg-slate-100 text-slate-500 px-2 py-0.5 rounded-md">1x</span>`;
+
+        const noteBadgesHtml = renderNoteBadges(s.note1, s.note2);
+        const activePic = getCurrentActivePic();
+        const displayPicLab = s.picLab || (s.cekLab ? activePic : '');
+        const subTimeText = normalizeDisplayDateTime(s.lastScanTime || '');
+        const allowCardQuickScan = Boolean(canQuickScan && s.kodeSampel);
+
+        return `
+          <div data-row-index="${s.rowIndex}" class="bg-white rounded-2xl border-2 ${isTargeted ? 'border-amber-400 bg-amber-50/25 card-target-focus' : (s.cekLab ? 'border-emerald-200' : 'border-slate-200')} p-4 shadow-sm flex flex-col justify-between gap-3 transition-all ${isFlash ? 'card-flash' : ''}">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-mono font-extrabold text-sm text-teal-800">${escapeHtml(s.kodeSampel || '-')}</span>
+                  <span class="text-[11px] text-slate-400 font-mono">#${s.rowIndex}</span>
+                  ${isTargeted ? `<span class="text-[10px] font-extrabold bg-amber-400 text-slate-950 px-2 py-0.5 rounded-md">🎯 Card Dituju</span>` : ''}
+                  ${repeatBadge}
+                  ${s.tanggal ? `<span class="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">📅 ${escapeHtml(s.tanggal)}</span>` : ''}
+                  ${noteBadgesHtml}
+                </div>
+                <select ${canStatus ? '' : 'disabled'} onchange="updateRowStatus(${s.rowIndex}, this.value)" class="text-[11px] font-bold border border-slate-200 rounded-lg px-2.5 py-1 bg-slate-50 text-slate-700 ${canStatus ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'}">
+                  ${['RETEST','RETEST FARMASI','HABIS','KURANG','PINJAM','BELUM DAPAT','BATAL UJI'].map(st =>
+                    `<option value="${st}" ${(s.status || 'RETEST') === st ? 'selected' : ''}>${st}</option>`
+                  ).join('')}
+                </select>
+              </div>
+
+              <div>
+                <p class="text-sm font-extrabold text-slate-900 leading-snug">${escapeHtml(s.matriks || '-')}</p>
+                <p class="text-xs font-bold text-teal-700 mt-0.5">${escapeHtml(s.parameterUji || '-')}</p>
+              </div>
+
+              ${s.keterangan ? `<p class="text-xs text-slate-500">Ket: ${escapeHtml(s.keterangan)}</p>` : ''}
+
+              <div class="bg-slate-50/90 border border-slate-200/80 rounded-xl p-2.5 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  ${getActionBadge(s.lastScanAction)}
+                  ${scanBadge}
+                </div>
+                <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                  <span class="font-mono">${escapeHtml(subTimeText)}</span>
+                  ${s.lastScanPic ? `<span>PIC: <strong class="text-slate-700">${escapeHtml(s.lastScanPic)}</strong></span>` : ''}
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-3 flex-wrap">
+                <label class="flex items-center gap-1.5 text-xs font-bold ${canSerah ? 'cursor-pointer' : 'cursor-not-allowed opacity-65'} select-none"
+                  title="Centang untuk mencatat scan Sent to Micro Team (Serah ke Lab)">
+                  <input type="checkbox" ${s.cekSampel ? 'checked' : ''} ${canSerah ? '' : 'disabled'}
+                    onchange="toggleSerahKeLabCheck(${s.rowIndex}, this.checked)"
+                    class="w-4 h-4 accent-amber-600 ${canSerah ? 'cursor-pointer' : 'cursor-not-allowed'} rounded" />
+                  <span class="${s.cekSampel ? 'text-amber-800' : 'text-slate-600 font-semibold'}">Serah ke Lab</span>
+                </label>
+
+                <label class="flex items-center gap-1.5 text-xs font-bold ${canLab ? 'cursor-pointer' : 'cursor-not-allowed opacity-65'} select-none"
+                  title="Centang Selesai Lab untuk mencatat scan Received by Micro Team">
+                  <input type="checkbox" ${s.cekLab ? 'checked' : ''} ${canLab ? '' : 'disabled'}
+                    onchange="toggleLabCheck(${s.rowIndex}, this.checked)"
+                    class="w-4 h-4 accent-teal-700 ${canLab ? 'cursor-pointer' : 'cursor-not-allowed'} rounded" />
+                  ${s.cekLab
+                    ? `<span class="text-emerald-700">Selesai Lab</span>${displayPicLab ? `<span class="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md font-bold">${escapeHtml(displayPicLab)}</span>` : ''}`
+                    : `<span class="text-slate-700 font-semibold">Selesai Lab</span>`
+                  }
+                </label>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button type="button" ${allowCardQuickScan ? '' : 'disabled'}
+                  onclick="quickScanCardByRow(${s.rowIndex}, '${escapeJsSingle(s.kodeSampel || '')}')"
+                  title="Catat tahap ${escapeHtml(currentScanAction)} untuk ${escapeHtml(s.kodeSampel || '-')}"
+                  class="text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg transition ${allowCardQuickScan ? 'bg-teal-700 hover:bg-teal-600 text-white cursor-pointer shadow-2xs' : 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-60'}">
+                  ⚡ Catat Scan
+                </button>
+
+                ${canEdit
+                  ? `<button type="button" onclick="openModal(${s.rowIndex})" class="text-xs font-semibold text-teal-700 hover:underline cursor-pointer">Edit</button>`
+                  : `<span class="text-[11px] text-slate-400">Hanya baca</span>`
+                }
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (pendingScrollRow) {
+        focusSampleCard(pendingScrollRow);
+        pendingScrollRow = null;
+      }
+      highlightedRow = null;
+      focusedTargetRow = null;
+    }
+
+    async function toggleSerahKeLabCheck(rowIndex, isChecked) {
+      if (!canCheckSerahKeLab()) return;
+      const item = samplesData.find(s => Number(s.rowIndex) === Number(rowIndex));
+      if (!item) return;
+
+      const activePic = getCurrentActivePic();
+      item.cekSampel = isChecked;
+      if (isChecked) {
+        item.picSample = activePic;
+        processBarcodeScan(item.kodeSampel || String(rowIndex), {
+          source: 'checkbox-serah',
+          rowIndex: item.rowIndex,
+          overrideAction: 'Sent to Micro Team',
+          bypassRoleCheck: true,
+          noScroll: true
+        });
+      } else {
+        saveFastCache_(samplesData);
+        renderCards();
+        setSyncState('Menyimpan status serah...', 'loading');
+        try {
+          const res = await apiPost('saveSample', {
+            authToken: getActiveAuthToken(),
+            rowIndex: item.rowIndex,
+            tanggal: item.tanggal || '',
+            kodeSampel: item.kodeSampel || '',
+            status: item.status || 'RETEST',
+            matriks: item.matriks || '',
+            parameterUji: item.parameterUji || '',
+            keterangan: item.keterangan || '',
+            cekSampel: false,
+            picSample: item.picSample || '',
+            cekLab: Boolean(item.cekLab),
+            picLab: item.picLab || '',
+            note1: item.note1 || '',
+            note2: item.note2 || '',
+            lab: item.lab || 'MIKROBIOLOGI'
+          });
+          if (res && res.error) throw new Error(res.error);
+          setSyncState('Tersimpan', 'ok');
+        } catch (err) {
+          setSyncState('Gagal simpan', 'error');
+          alert('Gagal update centang serah ke lab: ' + err.message);
+          loadData(true);
+        }
+      }
+    }
+
+    async function toggleLabCheck(rowIndex, isChecked) {
+      if (!canCheckSelesaiLab()) return;
+      const item = samplesData.find(s => Number(s.rowIndex) === Number(rowIndex));
+      const picLab = isChecked ? getCurrentActivePic() : '';
+      const scanLoc = getScanLocation();
+      if (item) {
+        item.cekLab = isChecked;
+        item.picLab = picLab;
+        if (isChecked && scanLoc) item.keterangan = scanLoc;
+        saveFastCache_(samplesData);
+        populatePicDropdown();
+        renderCards();
+      }
+      setSyncState('Menyimpan status lab...', 'loading');
+      try {
+        const res = await apiPost('toggleLab', {
+          rowIndex,
+          isChecked,
+          picLab,
+          scanLoc,
+          authToken: getActiveAuthToken()
+        });
+        if (res && res.error) throw new Error(res.error);
+        setSyncState('Tersimpan', 'ok');
+        if (isChecked && item) {
+          processBarcodeScan(item.kodeSampel || String(rowIndex), {
+            source: 'checkbox-selesai-lab',
+            rowIndex: item.rowIndex,
+            overrideAction: 'Received by Micro Team',
+            bypassRoleCheck: true,
+            noScroll: true
+          });
+        }
+      } catch (err) {
+        setSyncState('Gagal simpan', 'error');
+        alert('Gagal update centang lab: ' + err.message);
+        loadData(true);
+      }
+    }
+
+    async function updateRowStatus(rowIndex, newStatus) {
+      if (!currentSession || !currentSession.canUpdateStatus) return;
+      const item = samplesData.find(s => Number(s.rowIndex) === Number(rowIndex));
+      if (item) {
+        item.status = newStatus;
+        saveFastCache_(samplesData);
+        renderCards();
+      }
+      setSyncState('Menyimpan status...', 'loading');
+      try {
+        const res = await apiPost('status', { rowIndex, newStatus, authToken: getActiveAuthToken() });
+        if (res && res.error) throw new Error(res.error);
+        setSyncState('Status tersimpan', 'ok');
+      } catch (err) {
+        setSyncState('Gagal simpan status', 'error');
+        alert('Gagal update status: ' + err.message);
+        loadData(true);
+      }
+    }
+
+    function openModal(rowIndex = null) {
+      if (!currentSession || !currentSession.canEditSample) {
+        alert('Mode Viewer hanya dapat melihat data.');
+        return;
+      }
+      const modal = document.getElementById('sampleModal');
+      const form = document.getElementById('sampleForm');
+      form.reset();
+
+      if (rowIndex) {
+        const item = samplesData.find(s => Number(s.rowIndex) === Number(rowIndex));
+        document.getElementById('modalTitle').textContent = `Edit Uji Ulang (Baris #${rowIndex})`;
+        document.getElementById('rowIndex').value = rowIndex;
+        if (item) {
+          document.getElementById('tanggal').value = item.tanggal || '';
+          document.getElementById('kodeSampel').value = item.kodeSampel || '';
+          document.getElementById('status').value = item.status || 'RETEST';
+          document.getElementById('matriks').value = item.matriks || '';
+          document.getElementById('parameterUji').value = item.parameterUji || '';
+          document.getElementById('keterangan').value = item.keterangan || '';
+          document.getElementById('cekSampel').checked = Boolean(item.cekSampel);
+          document.getElementById('picSample').value = item.picSample || '';
+          document.getElementById('cekLab').checked = Boolean(item.cekLab);
+          document.getElementById('picLab').value = item.picLab || '';
+          document.getElementById('note1').value = String(item.note1 ?? '').trim();
+          document.getElementById('note2').value = String(item.note2 ?? '').trim();
+        }
+      } else {
+        document.getElementById('modalTitle').textContent = 'Tambah Data Uji Ulang Baru';
+        document.getElementById('rowIndex').value = '';
+        document.getElementById('tanggal').value = new Date().toLocaleDateString('en-GB');
+        document.getElementById('picLab').value = getCurrentActivePic();
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('sampleModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      focusHardwareScannerInput(false);
+    }
+
+    async function submitForm(e) {
+      e.preventDefault();
+      if (!currentSession || !currentSession.canEditSample) return;
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+
+      const rowIdxVal = document.getElementById('rowIndex').value;
+      const newNote1 = document.getElementById('note1').value.trim();
+      const newNote2 = document.getElementById('note2').value.trim();
+
+      const existingItem = rowIdxVal
+        ? samplesData.find(s => Number(s.rowIndex) === Number(rowIdxVal))
+        : null;
+
+      const onlyNotesChanged = Boolean(
+        existingItem &&
+        (existingItem.tanggal || '') === document.getElementById('tanggal').value.trim() &&
+        (existingItem.kodeSampel || '') === document.getElementById('kodeSampel').value.trim() &&
+        (existingItem.status || 'RETEST') === document.getElementById('status').value &&
+        (existingItem.matriks || '') === document.getElementById('matriks').value.trim() &&
+        (existingItem.parameterUji || '') === document.getElementById('parameterUji').value.trim() &&
+        (existingItem.keterangan || '') === document.getElementById('keterangan').value.trim() &&
+        Boolean(existingItem.cekSampel) === document.getElementById('cekSampel').checked &&
+        (existingItem.picSample || '') === document.getElementById('picSample').value.trim() &&
+        Boolean(existingItem.cekLab) === document.getElementById('cekLab').checked &&
+        (existingItem.picLab || '') === document.getElementById('picLab').value.trim()
+      );
+
+      try {
+        if (onlyNotesChanged) {
+          const res = await apiPost('saveNotes', {
+            rowIndex: Number(rowIdxVal),
+            note1: newNote1,
+            note2: newNote2,
+            authToken: getActiveAuthToken()
+          });
+          if (res && res.error) throw new Error(res.error);
+          const savedRowNum = Number((res && res.rowIndex) || rowIdxVal || 0);
+          const finalNote1 = res && Object.prototype.hasOwnProperty.call(res, 'note1') ? String(res.note1 ?? '').trim() : newNote1;
+          const finalNote2 = res && Object.prototype.hasOwnProperty.call(res, 'note2') ? String(res.note2 ?? '').trim() : newNote2;
+
+          const idx = samplesData.findIndex(s => Number(s.rowIndex) === savedRowNum);
+          if (idx !== -1) {
+            samplesData[idx] = { ...samplesData[idx], note1: finalNote1, note2: finalNote2 };
+          }
+          saveFastCache_(samplesData);
+          btn.disabled = false;
+          btn.textContent = 'Simpan ke Tab M';
+          closeModal();
+          renderCards();
+          return;
+        }
+
+        const payload = {
+          authToken: getActiveAuthToken(),
+          rowIndex: rowIdxVal,
+          tanggal: document.getElementById('tanggal').value.trim(),
+          kodeSampel: document.getElementById('kodeSampel').value.trim(),
+          status: document.getElementById('status').value,
+          matriks: document.getElementById('matriks').value.trim(),
+          parameterUji: document.getElementById('parameterUji').value.trim(),
+          keterangan: document.getElementById('keterangan').value.trim(),
+          cekSampel: document.getElementById('cekSampel').checked,
+          picSample: document.getElementById('picSample').value.trim(),
+          cekLab: document.getElementById('cekLab').checked,
+          picLab: document.getElementById('picLab').value.trim(),
+          note1: newNote1,
+          note2: newNote2,
+          lab: 'MIKROBIOLOGI'
+        };
+
+        const res = await apiPost('saveSample', payload);
+        if (res && res.error) throw new Error(res.error);
+        const savedRowNum = Number((res && res.rowIndex) || payload.rowIndex || 0);
+        const finalNote1 = res && Object.prototype.hasOwnProperty.call(res, 'note1') ? String(res.note1 ?? '').trim() : payload.note1;
+        const finalNote2 = res && Object.prototype.hasOwnProperty.call(res, 'note2') ? String(res.note2 ?? '').trim() : payload.note2;
+
+        if (savedRowNum > 0) {
+          const idx = samplesData.findIndex(s => Number(s.rowIndex) === savedRowNum);
+          if (idx !== -1) {
+            samplesData[idx] = {
+              ...samplesData[idx],
+              tanggal: payload.tanggal,
+              kodeSampel: payload.kodeSampel,
+              status: payload.status,
+              matriks: payload.matriks,
+              parameterUji: payload.parameterUji,
+              keterangan: payload.keterangan,
+              cekSampel: payload.cekSampel,
+              picSample: payload.picSample,
+              cekLab: payload.cekLab,
+              picLab: payload.picLab,
+              note1: finalNote1,
+              note2: finalNote2
+            };
+          }
+        }
+
+        saveFastCache_(samplesData);
+        btn.disabled = false;
+        btn.textContent = 'Simpan ke Tab M';
+        closeModal();
+        renderCards();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'Simpan ke Tab M';
+        alert('Gagal menyimpan data: ' + err.message);
+      }
+    }
+
+    function getStageChipStyle(action) {
+      const act = (action || '').trim();
+      if (act === 'Sent to Micro Team') return 'bg-amber-50 text-amber-800 border border-amber-200/80';
+      if (act === 'Received by Micro Team' || act === 'Received by Lab') return 'bg-emerald-50 text-emerald-700 border border-emerald-200/80';
+      if (act === 'Returned to Sample Team') return 'bg-sky-50 text-sky-700 border border-sky-200/80';
+      if (act === 'Return Received by Sample Team') return 'bg-teal-50 text-teal-800 border border-teal-200/80';
+      return 'bg-slate-100 text-slate-700 border border-slate-200';
+    }
+
+    function normalizeDisplayDateTime(rawTime) {
+      const clean = String(rawTime || '').trim();
+      if (!clean) return '';
+
+      const match = clean.match(
+        /^(\d{1,2}\/\d{1,2}\/\d{4})(?:\s+|T)?(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?/
+      );
+      if (match) {
+        const datePart = match[1];
+        const hh = match[2].padStart(2, '0');
+        const mm = match[3].padStart(2, '0');
+        return `${datePart} ${hh}:${mm}`;
+      }
+
+      const onlyTimeMatch = clean.match(/^(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?$/);
+      if (onlyTimeMatch) {
+        return `${onlyTimeMatch[1].padStart(2, '0')}:${onlyTimeMatch[2].padStart(2, '0')}`;
+      }
+
+      return clean;
+    }
+
+    function formatHistoryTimeBadge(rawTime) {
+      const normalized = normalizeDisplayDateTime(rawTime);
+      if (!normalized) return '<span class="text-[11px] font-mono text-slate-400">-</span>';
+
+      if (/\d{1,2}:\d{2}/.test(normalized)) {
+        return `<span class="text-[11px] font-mono font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">🕒 ${escapeHtml(normalized)}</span>`;
+      }
+
+      return `<span class="text-[11px] font-mono text-slate-600">${escapeHtml(normalized)} <span class="text-slate-400 font-sans">(jam kosong)</span></span>`;
+    }
+
+    function openHistoryModal(rowIndex) {
+      const item = samplesData.find(s => Number(s.rowIndex) === Number(rowIndex));
+      const modal = document.getElementById('historyModal');
+      const titleEl = document.getElementById('historyModalTitle');
+      const subEl = document.getElementById('historyModalSubtitle');
+      const progEl = document.getElementById('historyProgressBar');
+      const bodyEl = document.getElementById('historyTimelineBody');
+
+      if (!item) return;
+      const allHistory = Array.isArray(item.scanHistory) ? item.scanHistory : [];
+      const currentCycle = Number(item.repeatNumber || 1);
+      const repeatTotal = Number(item.repeatTotal || 1);
+
+      const cycleHistory = allHistory.filter(h => Number(h.testCycle || currentCycle) === currentCycle);
+
+      titleEl.textContent = `Riwayat Scan — ${item.kodeSampel || '-'}`;
+      const repeatInfo = repeatTotal > 1
+        ? ` • 🔁 Diulang ${repeatTotal}x (Uji Ke-${currentCycle})`
+        : ' • Uji Ke-1';
+      subEl.textContent = `Matriks: ${item.matriks || '-'} • Parameter: ${item.parameterUji || '-'} • Baris #${item.rowIndex}${repeatInfo}`;
+
+      const stages = [
+        { stageLabel: 'TAHAP 1', title: 'Sent to Micro Team', actions: ['Sent to Micro Team'] },
+        { stageLabel: 'TAHAP 2', title: 'Received by Micro Team', actions: ['Received by Micro Team', 'Received by Lab'] },
+        { stageLabel: 'TAHAP 3', title: 'Returned to Sample Team', actions: ['Returned to Sample Team'] },
+        { stageLabel: 'TAHAP 4', title: 'Return Received by Sample Team', actions: ['Return Received by Sample Team'] }
+      ];
+
+      progEl.innerHTML = stages.map(st => {
+        const matchedLogs = cycleHistory.filter(h => st.actions.includes((h.action || '').trim()));
+        const isDone = matchedLogs.length > 0 || (st.stageLabel === 'TAHAP 2' && item.cekLab && cycleHistory.length === 0);
+        const timesText = matchedLogs
+          .map(m => normalizeDisplayDateTime(m.tanggalScan))
+          .filter(Boolean)
+          .join(', ');
+        return `
+          <div class="rounded-xl border p-3 flex flex-col justify-between gap-2 ${isDone ? 'bg-emerald-50/40 border-emerald-400' : 'bg-white border-slate-200'}">
+            <div>
+              <p class="text-[10px] font-extrabold uppercase tracking-wider ${isDone ? 'text-emerald-700' : 'text-slate-400'}">${escapeHtml(st.stageLabel)}</p>
+              <p class="text-xs font-extrabold leading-snug mt-0.5 ${isDone ? 'text-slate-900' : 'text-slate-400'}">${escapeHtml(st.title)}</p>
+            </div>
+            <div class="space-y-0.5">
+              <p class="text-[11px] font-bold ${isDone ? 'text-emerald-700' : 'text-slate-400'}">
+                ${isDone ? '✓ Tercatat' : 'Belum'}
+              </p>
+              ${timesText ? `<p class="text-[10px] font-mono text-slate-600 break-words">${escapeHtml(timesText)}</p>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (cycleHistory.length === 0) {
+        bodyEl.innerHTML = `<p class="text-slate-400 text-center py-6">Belum ada riwayat scan tercatat untuk Uji Ke-${currentCycle}.</p>`;
+      } else {
+        const entries = cycleHistory.map((h, i) => ({ h, seqInCycle: i + 1 })).reverse();
+        bodyEl.innerHTML = `
+          <div class="rounded-xl border border-teal-300 bg-teal-50/30 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-teal-900">
+                🧪 Hasil Scan — Uji Ke-${currentCycle} (Baris #${item.rowIndex})
+              </span>
+              <span class="text-[11px] font-bold text-slate-500">${entries.length} log</span>
+            </div>
+            <div class="space-y-2">
+              ${entries.map(({ h, seqInCycle }) => `
+                <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs space-y-1">
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-[11px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-md font-mono">#${seqInCycle}</span>
+                      <span class="text-xs font-bold px-2.5 py-0.5 rounded-md ${getStageChipStyle(h.action)}">${escapeHtml(h.action || '-')}</span>
+                      <span class="text-[11px] text-slate-500">Status: <strong class="text-slate-700">${escapeHtml(h.status || item.status || 'RETEST')}</strong></span>
+                    </div>
+                    <div class="whitespace-nowrap">${formatHistoryTimeBadge(h.tanggalScan)}</div>
+                  </div>
+                  <p class="text-xs text-slate-600">PIC: <strong class="text-slate-900">${escapeHtml(h.namaPic || '-')}</strong></p>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeHistoryModal() {
+      const modal = document.getElementById('historyModal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      focusHardwareScannerInput(false);
+    }
+
+    async function exportBothSheets() {
+      if (!currentSession || currentSession.role === 'VIEWER') {
+        alert('Mode Viewer hanya dapat melihat data.');
+        return;
+      }
+      const btn = document.getElementById('exportBothBtn');
+      const fDateFrom = document.getElementById('filterDateFrom')?.value || '';
+      const fDateTo = document.getElementById('filterDateTo')?.value || '';
+
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Menyiapkan Export...';
+      }
+      setSyncState(
+        (fDateFrom || fDateTo) ? 'Membuat file export terfilter tanggal...' : 'Membuat file export (3 tab)...',
+        'loading'
+      );
+
+      try {
+        const res = await apiPost('export', {
+          dateFrom: fDateFrom,
+          dateTo: fDateTo,
+          authToken: getActiveAuthToken()
+        });
+        if (res && res.error) throw new Error(res.error);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '⬇ Export (Rekap + Scan)';
+        }
+        setSyncState('Export siap', 'ok');
+        const rangeText = (res.dateFrom || res.dateTo)
+          ? ` (Filter: ${res.dateFrom || 'awal'} s/d ${res.dateTo || 'akhir'})`
+          : ' (Semua tanggal)';
+        showScanBanner(
+          `📦 File export <strong>${escapeHtml(res.name)}</strong>${escapeHtml(rangeText)} siap (${res.rekapCount} data rekap, ${res.historyCount} log scan, &amp; tab Rekap_Parameter). ` +
+          `<a href="${escapeHtml(res.url)}" target="_blank" rel="noopener" class="underline font-extrabold text-emerald-900 ml-1">Buka Spreadsheet &rarr;</a>`,
+          true
+        );
+      } catch (err) {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '⬇ Export (Rekap + Scan)';
+        }
+        setSyncState('Gagal export', 'error');
+        showScanBanner(`❌ Gagal export data: ${escapeHtml(err.message)}`, false);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    Object.assign(window, {
+      saveActivePic,
+      loadData,
+      toggleAutoSync,
+      toggleSoundBeep,
+      exportBothSheets,
+      openModal,
+      togglePinForm,
+      clearSavedAuth,
+      submitPinLogin,
+      setScanAction,
+      toggleCameraScanner,
+      focusHardwareScannerInput,
+      saveScanLocationDraft,
+      handleBarcodeKey,
+      processBarcodeScan,
+      restartCameraIfRunning,
+      stopCameraScanner,
+      renderCards,
+      handleDateFilterChange,
+      clearDateFilter,
+      closeModal,
+      submitForm,
+      closeHistoryModal,
+      closeRepeatHistoryModal,
+      openHistoryModal,
+      openRepeatHistoryModal,
+      jumpToRetestRow,
+      updateRowStatus,
+      toggleSerahKeLabCheck,
+      toggleLabCheck,
+      quickScanCardByRow
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initActivePic();
+      initSessionAndLoad();
+      startLiveSyncLoop();
+      document.getElementById('barcodeInput').focus();
+    });
+  </script>
+</body>
+</html>
