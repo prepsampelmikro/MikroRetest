@@ -503,11 +503,11 @@
       });
     }
 
-    function focusHardwareScannerInput(showToast = true) {
+    function focusHardwareScannerInput(showToast = true, preventScroll = false) {
       if (!currentSession || currentSession.role === 'VIEWER') return;
       const inp = document.getElementById('barcodeInput');
       if (!inp) return;
-      inp.focus();
+      inp.focus({ preventScroll });
       inp.select();
       if (showToast) {
         showScanBanner('🔌 Mode <strong>Alat Scanner</strong> aktif: kursor diarahkan ke kolom scan. Tembakkan scanner atau ketik kode lalu tekan <strong>Enter</strong>.', true);
@@ -864,7 +864,7 @@
         document.getElementById('loginPinInput').value = '';
         applySessionPermissions();
         renderCards();
-        focusHardwareScannerInput(false);
+        focusHardwareScannerInput(false, true);
       } catch (err) {
         alert(err.message || 'Email atau PIN tidak valid.');
       }
@@ -1088,7 +1088,7 @@
         if (inp) inp.value = '';
         processBarcodeScan(val, { source: 'scanner' });
         if (inp && !inp.disabled) {
-          setTimeout(() => inp.focus(), 20);
+          setTimeout(() => inp.focus({ preventScroll: true }), 20);
         }
       }
     }
@@ -1939,9 +1939,9 @@
 
     function closeModal() {
       const modal = document.getElementById('sampleModal');
+      if (!modal) return;
       modal.classList.add('hidden');
       modal.classList.remove('flex');
-      focusHardwareScannerInput(false);
     }
 
     async function submitForm(e) {
@@ -2188,7 +2188,6 @@
       if (!modal) return;
       modal.classList.add('hidden');
       modal.classList.remove('flex');
-      focusHardwareScannerInput(false);
     }
 
     async function exportBothSheets() {
@@ -2285,7 +2284,7 @@
       initActivePic();
       initSessionAndLoad();
       startLiveSyncLoop();
-      document.getElementById('barcodeInput').focus();
+      document.getElementById('barcodeInput').focus({ preventScroll: true });
     });
   </script>
 </body>
