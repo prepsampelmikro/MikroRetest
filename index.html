@@ -461,7 +461,7 @@
     const PIC_STORAGE_KEY = 'microtrack_active_pic';
     const ACTION_STORAGE_KEY = 'microtrack_scan_action';
     const AUTH_TOKEN_KEY = 'microtrack_auth_token_v1';
-    const FAST_CACHE_KEY = 'microtrack_fast_cache_v5';
+    const FAST_CACHE_KEY = 'microtrack_fast_cache_v6';
     const AUTOSYNC_STORAGE_KEY = 'microtrack_autosync_enabled';
 
     function saveFastCache_(list) {
@@ -485,6 +485,50 @@
         }
       } catch (e) {}
       return null;
+    }
+
+    function mergeSampleWithPrev_(incoming, prev) {
+      const incHistory = Array.isArray(incoming.scanHistory) ? incoming.scanHistory : [];
+      const prevHistory = Array.isArray(prev && prev.scanHistory) ? prev.scanHistory : [];
+
+      const incCountRaw = Number(incoming.scanCount ?? (incHistory.length || 0));
+      const prevCountRaw = Number((prev && prev.scanCount) ?? (prevHistory.length || 0));
+
+      const hasPrevScanData = prev && (
+        prevCountRaw > 0 ||
+        prevHistory.length > 0 ||
+        Boolean(prev.lastScanAction)
+      );
+
+      const incLooksEmpty = incCountRaw === 0 && incHistory.length === 0 && !incoming.lastScanAction;
+      const keepPrevScan = hasPrevScanData && (prevCountRaw > incCountRaw || incLooksEmpty);
+
+      const mergedHistory = incHistory.length > 0
+        ? incHistory
+        : (keepPrevScan ? prevHistory : []);
+
+      const mergedCount = keepPrevScan
+        ? Math.max(prevCountRaw, mergedHistory.length)
+        : Math.max(incCountRaw, mergedHistory.length);
+
+      const lastFromHistory = mergedHistory.length > 0 ? mergedHistory[mergedHistory.length - 1] : null;
+
+      return {
+        ...incoming,
+        note1: String(incoming.note1 ?? (prev && prev.note1) ?? '').trim(),
+        note2: String(incoming.note2 ?? (prev && prev.note2) ?? '').trim(),
+        repeatNumber: incoming.repeatNumber || (prev && prev.repeatNumber) || 1,
+        repeatTotal: incoming.repeatTotal || (prev && prev.repeatTotal) || 1,
+        cekSampel: Boolean(incoming.cekSampel || (keepPrevScan && prev && prev.cekSampel)),
+        picSample: incoming.picSample || (keepPrevScan && prev && prev.picSample) || '',
+        cekLab: Boolean(incoming.cekLab || (keepPrevScan && prev && prev.cekLab)),
+        picLab: incoming.picLab || (keepPrevScan && prev && prev.picLab) || '',
+        scanCount: mergedCount,
+        scanHistory: mergedHistory,
+        lastScanAction: incoming.lastScanAction || (keepPrevScan && prev && prev.lastScanAction) || (lastFromHistory && lastFromHistory.action) || '',
+        lastScanPic: incoming.lastScanPic || (keepPrevScan && prev && prev.lastScanPic) || (lastFromHistory && lastFromHistory.namaPic) || '',
+        lastScanTime: incoming.lastScanTime || (keepPrevScan && prev && prev.lastScanTime) || (lastFromHistory && lastFromHistory.tanggalScan) || ''
+      };
     }
 
     function getSavedAuthToken() {
@@ -588,24 +632,7 @@
       const prevMap = new Map(samplesData.map(s => [Number(s.rowIndex), s]));
       samplesData = incomingList.map(s => {
         const prev = prevMap.get(Number(s.rowIndex));
-        const incomingCount = Number(s.scanCount || 0);
-        const prevCount = Number((prev && prev.scanCount) || 0);
-        const keepPrevScan = prev && prevCount > incomingCount;
-
-        return {
-          ...s,
-          note1: String(s.note1 ?? '').trim(),
-          note2: String(s.note2 ?? '').trim(),
-          repeatNumber: s.repeatNumber || 1,
-          repeatTotal: s.repeatTotal || 1,
-          cekSampel: Boolean(s.cekSampel || (keepPrevScan && prev.cekSampel)),
-          picSample: s.picSample || (keepPrevScan ? prev.picSample : ''),
-          scanCount: keepPrevScan ? prev.scanCount : incomingCount,
-          scanHistory: keepPrevScan ? prev.scanHistory : (Array.isArray(s.scanHistory) ? s.scanHistory : []),
-          lastScanAction: keepPrevScan ? prev.lastScanAction : s.lastScanAction,
-          lastScanPic: keepPrevScan ? prev.lastScanPic : s.lastScanPic,
-          lastScanTime: keepPrevScan ? prev.lastScanTime : s.lastScanTime
-        };
+        return mergeSampleWithPrev_(s, prev);
       });
 
       const meta = metaObj || {};
@@ -625,6 +652,7 @@
         );
       }
 
+      saveFastCache_(samplesData);
       populatePicDropdown();
       renderCards();
 
@@ -1431,14 +1459,11 @@
         isLoadInFlight = false;
         if (data && !Array.isArray(data) && data.error) throw new Error(data.error);
 
-        samplesData = (Array.isArray(data) ? data : []).map(s => ({
-          ...s,
-          note1: String(s.note1 ?? '').trim(),
-          note2: String(s.note2 ?? '').trim(),
-          repeatNumber: s.repeatNumber || 1,
-          repeatTotal: s.repeatTotal || 1,
-          scanHistory: Array.isArray(s.scanHistory) ? s.scanHistory : []
-        }));
+        const prevMap = new Map(samplesData.map(s => [Number(s.rowIndex), s]));
+        samplesData = (Array.isArray(data) ? data : []).map(s => {
+          const prev = prevMap.get(Number(s.rowIndex));
+          return mergeSampleWithPrev_(s, prev);
+        });
 
         if (!hasDateFilter && limit !== 'ALL') {
           saveFastCache_(samplesData);
@@ -1692,7 +1717,7 @@
       grid.innerHTML = filtered.map(s => {
         const isFlash = Number(flashRowNow) === Number(s.rowIndex);
         const isTargeted = isFlash || Number(focusRowNow) === Number(s.rowIndex);
-        const scanCountVal = s.scanCount || 0;
+        const scanCountVal = Math.max(Number(s.scanCount || 0), Array.isArray(s.scanHistory) ? s.scanHistory.length : 0);
         const scanBadge = `<button type="button" onclick="openHistoryModal(${s.rowIndex})" class="text-[11px] font-bold text-sky-700 hover:text-sky-900 flex items-center gap-1 cursor-pointer"><span>🕒 Riwayat (${scanCountVal}x)</span></button>`;
 
         const repeatTotal = s.repeatTotal || 1;
@@ -2110,7 +2135,8 @@
       const currentCycle = Number(item.repeatNumber || 1);
       const repeatTotal = Number(item.repeatTotal || 1);
 
-      const cycleHistory = allHistory.filter(h => Number(h.testCycle || currentCycle) === currentCycle);
+      const matchedCycleHistory = allHistory.filter(h => Number(h.testCycle || currentCycle) === currentCycle);
+      const cycleHistory = matchedCycleHistory.length > 0 ? matchedCycleHistory : allHistory;
 
       titleEl.textContent = `Riwayat Scan — ${item.kodeSampel || '-'}`;
       const repeatInfo = repeatTotal > 1
