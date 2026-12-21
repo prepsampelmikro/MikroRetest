@@ -405,7 +405,7 @@
     import { apiGet, apiPost } from './api.js';
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js?v=2').catch(() => {});
+      navigator.serviceWorker.register('./sw.js?v=3').catch(() => {});
     }
 
     let samplesData = [];
@@ -461,8 +461,55 @@
     const PIC_STORAGE_KEY = 'microtrack_active_pic';
     const ACTION_STORAGE_KEY = 'microtrack_scan_action';
     const AUTH_TOKEN_KEY = 'microtrack_auth_token_v1';
-    const FAST_CACHE_KEY = 'microtrack_fast_cache_v6';
+    const FAST_CACHE_KEY = 'microtrack_fast_cache_v7';
     const AUTOSYNC_STORAGE_KEY = 'microtrack_autosync_enabled';
+
+    function normalizeActionKey_(actionName) {
+      const clean = String(actionName || '').trim();
+      if (clean === 'Received by Lab') return 'Received by Micro Team';
+      return clean;
+    }
+
+    function normalizeCodeKey_(code) {
+      return String(code || '').replace(/[\s\u00A0\u200B]+/g, '').trim().toLowerCase();
+    }
+
+    function dedupeScanHistory_(list, fallbackCycle = 1) {
+      if (!Array.isArray(list)) return [];
+      const seen = new Set();
+      const out = [];
+      for (const h of list) {
+        if (!h) continue;
+        const actKey = normalizeActionKey_(h.action);
+        const cycKey = Number(h.testCycle || fallbackCycle || 1);
+        const key = `${cycKey}::${actKey}`;
+        if (!actKey) {
+          out.push(h);
+          continue;
+        }
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ ...h, testCycle: cycKey });
+      }
+      return out;
+    }
+
+    function hasActionOnCard_(item, actionName) {
+      if (!item) return false;
+      const targetAct = normalizeActionKey_(actionName);
+      if (!targetAct) return false;
+      const cycle = Number(item.repeatNumber || 1);
+      const hist = Array.isArray(item.scanHistory) ? item.scanHistory : [];
+      const inHist = hist.some(h => {
+        const hAct = normalizeActionKey_(h && h.action);
+        const hCyc = Number((h && h.testCycle) || cycle);
+        return hAct === targetAct && hCyc === cycle;
+      });
+      if (inHist) return true;
+      if (targetAct === 'Received by Micro Team' && item.cekLab) return true;
+      if (targetAct === 'Sent to Micro Team' && item.cekSampel) return true;
+      return false;
+    }
 
     function saveFastCache_(list) {
       try {
@@ -488,11 +535,15 @@
     }
 
     function mergeSampleWithPrev_(incoming, prev) {
-      const incHistory = Array.isArray(incoming.scanHistory) ? incoming.scanHistory : [];
-      const prevHistory = Array.isArray(prev && prev.scanHistory) ? prev.scanHistory : [];
+      const cycle = Number(incoming.repeatNumber || (prev && prev.repeatNumber) || 1);
+      const incHistoryRaw = Array.isArray(incoming.scanHistory) ? incoming.scanHistory : [];
+      const prevHistoryRaw = Array.isArray(prev && prev.scanHistory) ? prev.scanHistory : [];
 
-      const incCountRaw = Number(incoming.scanCount ?? (incHistory.length || 0));
-      const prevCountRaw = Number((prev && prev.scanCount) ?? (prevHistory.length || 0));
+      const incHistory = dedupeScanHistory_(incHistoryRaw, cycle);
+      const prevHistory = dedupeScanHistory_(prevHistoryRaw, cycle);
+
+      const incCountRaw = Number(incoming.scanCount ?? incHistory.length);
+      const prevCountRaw = Number((prev && prev.scanCount) ?? prevHistory.length);
 
       const hasPrevScanData = prev && (
         prevCountRaw > 0 ||
@@ -503,21 +554,22 @@
       const incLooksEmpty = incCountRaw === 0 && incHistory.length === 0 && !incoming.lastScanAction;
       const keepPrevScan = hasPrevScanData && (prevCountRaw > incCountRaw || incLooksEmpty);
 
-      const mergedHistory = incHistory.length > 0
+      let mergedHistory = incHistory.length > 0
         ? incHistory
         : (keepPrevScan ? prevHistory : []);
 
-      const mergedCount = keepPrevScan
-        ? Math.max(prevCountRaw, mergedHistory.length)
-        : Math.max(incCountRaw, mergedHistory.length);
+      if (incHistory.length > 0 && keepPrevScan) {
+        mergedHistory = dedupeScanHistory_(incHistory.concat(prevHistory), cycle);
+      }
 
+      const mergedCount = Math.max(mergedHistory.length, keepPrevScan ? prevCountRaw : incCountRaw);
       const lastFromHistory = mergedHistory.length > 0 ? mergedHistory[mergedHistory.length - 1] : null;
 
       return {
         ...incoming,
         note1: String(incoming.note1 ?? (prev && prev.note1) ?? '').trim(),
         note2: String(incoming.note2 ?? (prev && prev.note2) ?? '').trim(),
-        repeatNumber: incoming.repeatNumber || (prev && prev.repeatNumber) || 1,
+        repeatNumber: cycle,
         repeatTotal: incoming.repeatTotal || (prev && prev.repeatTotal) || 1,
         cekSampel: Boolean(incoming.cekSampel || (keepPrevScan && prev && prev.cekSampel)),
         picSample: incoming.picSample || (keepPrevScan && prev && prev.picSample) || '',
@@ -525,9 +577,9 @@
         picLab: incoming.picLab || (keepPrevScan && prev && prev.picLab) || '',
         scanCount: mergedCount,
         scanHistory: mergedHistory,
-        lastScanAction: incoming.lastScanAction || (keepPrevScan && prev && prev.lastScanAction) || (lastFromHistory && lastFromHistory.action) || '',
-        lastScanPic: incoming.lastScanPic || (keepPrevScan && prev && prev.lastScanPic) || (lastFromHistory && lastFromHistory.namaPic) || '',
-        lastScanTime: incoming.lastScanTime || (keepPrevScan && prev && prev.lastScanTime) || (lastFromHistory && lastFromHistory.tanggalScan) || ''
+        lastScanAction: incoming.lastScanAction || (lastFromHistory && lastFromHistory.action) || (keepPrevScan && prev && prev.lastScanAction) || '',
+        lastScanPic: incoming.lastScanPic || (lastFromHistory && lastFromHistory.namaPic) || (keepPrevScan && prev && prev.lastScanPic) || '',
+        lastScanTime: incoming.lastScanTime || (lastFromHistory && lastFromHistory.tanggalScan) || (keepPrevScan && prev && prev.lastScanTime) || ''
       };
     }
 
@@ -612,16 +664,9 @@
         loadData(false, loadedList => {
           if (!keptTarget) return;
           const matchAfterReload = (loadedList || []).find(s => Number(s.rowIndex) === Number(keptTarget.rowIndex));
-          if (matchAfterReload && (!matchAfterReload.scanCount || matchAfterReload.scanCount < keptTarget.scanCount)) {
-            matchAfterReload.lastScanAction = keptTarget.lastScanAction;
-            matchAfterReload.lastScanPic = keptTarget.lastScanPic;
-            matchAfterReload.lastScanTime = keptTarget.lastScanTime;
-            matchAfterReload.scanCount = keptTarget.scanCount;
-            matchAfterReload.scanHistory = keptTarget.scanHistory;
-            if (keptTarget.cekSampel) {
-              matchAfterReload.cekSampel = true;
-              if (keptTarget.picSample) matchAfterReload.picSample = keptTarget.picSample;
-            }
+          if (matchAfterReload) {
+            const merged = mergeSampleWithPrev_(matchAfterReload, keptTarget);
+            Object.assign(matchAfterReload, merged);
             renderCards();
           }
         });
@@ -638,10 +683,13 @@
       const meta = metaObj || {};
       let matchedCard = null;
       if (meta.eventType === 'SCAN' && meta.noSampel) {
-        const targetNorm = String(meta.noSampel || '').replace(/[\s\u00A0\u200B]+/g, '').trim().toLowerCase();
-        matchedCard = samplesData.find(s =>
-          String(s.kodeSampel || '').replace(/[\s\u00A0\u200B]+/g, '').trim().toLowerCase() === targetNorm
-        );
+        const targetNorm = normalizeCodeKey_(meta.noSampel);
+        const candidates = samplesData.filter(s => normalizeCodeKey_(s.kodeSampel) === targetNorm);
+        if (meta.rowIndex) {
+          matchedCard = candidates.find(s => Number(s.rowIndex) === Number(meta.rowIndex)) || candidates[candidates.length - 1];
+        } else {
+          matchedCard = candidates[candidates.length - 1] || null;
+        }
         if (matchedCard) {
           triggerSingleHighlight_(matchedCard.rowIndex, false);
         }
@@ -1065,12 +1113,12 @@
 
     function setScanAction(actionName) {
       if (!isActionAllowed(actionName)) return;
-      currentScanAction = actionName;
-      localStorage.setItem(ACTION_STORAGE_KEY, actionName);
+      currentScanAction = normalizeActionKey_(actionName);
+      localStorage.setItem(ACTION_STORAGE_KEY, currentScanAction);
       document.querySelectorAll('.scan-step-btn').forEach(btn => {
         const btnAction = btn.getAttribute('data-action');
         const allowed = !(!currentSession || currentSession.role === 'VIEWER') && isActionAllowed(btnAction);
-        const active = allowed && btnAction === actionName;
+        const active = allowed && btnAction === currentScanAction;
         if (!allowed) {
           btn.className = 'scan-step-btn px-2.5 py-2 rounded-lg text-[11px] font-bold transition text-center text-slate-300 bg-slate-100 cursor-not-allowed opacity-55';
         } else if (active) {
@@ -1216,7 +1264,7 @@
 
         const onScanSuccess = async (decodedText) => {
           const now = Date.now();
-          const norm = normalizeScannedCode(decodedText).toLowerCase();
+          const norm = normalizeCodeKey_(normalizeScannedCode(decodedText));
           if (norm && norm === lastScannedCooldown.code && (now - lastScannedCooldown.time) < 2500) return;
           lastScannedCooldown = { code: norm, time: now };
           processBarcodeScan(decodedText, { source: 'camera' });
@@ -1280,26 +1328,43 @@
       }
     }
 
-    function pickTargetSampleForScan_(codeLower, rawFullTextLower = '', forcedRowIndex = null) {
+    function pickTargetSampleForScan_(codeLower, rawFullTextLower = '', forcedRowIndex = null, actionToRun = '') {
       if (forcedRowIndex !== null && forcedRowIndex !== undefined && forcedRowIndex !== '') {
         const byRow = samplesData.find(s => Number(s.rowIndex) === Number(forcedRowIndex));
         if (byRow) return byRow;
       }
 
-      let matches = samplesData.filter(s => s.kodeSampel.trim().toLowerCase() === codeLower);
-      if (matches.length === 0) matches = samplesData.filter(s => s.kodeSampel.trim().toLowerCase().includes(codeLower));
+      let matches = samplesData.filter(s => normalizeCodeKey_(s.kodeSampel) === codeLower);
+      if (matches.length === 0) matches = samplesData.filter(s => normalizeCodeKey_(s.kodeSampel).includes(codeLower));
       if (matches.length === 0 && rawFullTextLower) {
         matches = samplesData.filter(s => {
-          const kd = s.kodeSampel.trim().toLowerCase();
+          const kd = normalizeCodeKey_(s.kodeSampel);
           const mt = (s.matriks || '').trim().toLowerCase();
           return (kd && rawFullTextLower.includes(kd)) || (mt && rawFullTextLower.includes(mt));
         });
       }
       if (matches.length === 0) return null;
 
+      // Urutkan dari retest terlama ke terbaru (baris paling bawah biasanya retest baru)
       const ordered = matches.slice().sort((a, b) => Number(a.rowIndex) - Number(b.rowIndex));
+
+      // 1. Prioritas: card yang belum punya action ini dan belum selesai lab
+      if (actionToRun) {
+        const nextUnfinished = ordered.find(m => !m.cekLab && !hasActionOnCard_(m, actionToRun));
+        if (nextUnfinished) return nextUnfinished;
+      }
+
+      // 2. Card yang belum selesai lab
       const unfinished = ordered.find(m => !m.cekLab);
       if (unfinished) return unfinished;
+
+      // 3. Jika semua sudah selesai lab, cek apakah ada card terbaru yang belum punya action ini
+      if (actionToRun) {
+        const anyWithoutAction = ordered.find(m => !hasActionOnCard_(m, actionToRun));
+        if (anyWithoutAction) return anyWithoutAction;
+      }
+
+      // 4. Fallback ke card paling baru (terbawah)
       return ordered[ordered.length - 1];
     }
 
@@ -1313,7 +1378,7 @@
     }
 
     async function processBarcodeScan(rawVal, metaOpts = {}) {
-      const actionToRun = metaOpts.overrideAction || currentScanAction;
+      const actionToRun = normalizeActionKey_(metaOpts.overrideAction || currentScanAction);
       const bypassRoleCheck = Boolean(metaOpts.bypassRoleCheck);
       if (!bypassRoleCheck && !isActionAllowed(actionToRun)) {
         playScanBeep(false);
@@ -1334,17 +1399,31 @@
             ? 'Checkbox Selesai Lab'
             : (metaOpts.source === 'card-quick' ? '1-Klik Card' : 'Scanner / Input')));
 
-      const codeLower = code.toLowerCase();
+      const codeLower = normalizeCodeKey_(code);
       const rawLower = String(sourceText || '').trim().toLowerCase();
       const activePic = getCurrentActivePic();
-      const target = pickTargetSampleForScan_(codeLower, rawLower, metaOpts.rowIndex);
+      const target = pickTargetSampleForScan_(codeLower, rawLower, metaOpts.rowIndex, actionToRun);
       const nowPreview = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+      // Cegah double scan untuk action yang sama pada card yang sama
+      if (target && !metaOpts.forceDuplicate && hasActionOnCard_(target, actionToRun)) {
+        playScanBeep(false);
+        triggerSingleHighlight_(target.rowIndex, !metaOpts.noScroll);
+        renderCards();
+        if (!metaOpts.noScroll) focusSampleCard(target.rowIndex);
+        showScanBanner(
+          `ℹ️ Tahap <strong>${escapeHtml(actionToRun)}</strong> sudah tercatat pada card <strong>${escapeHtml(target.kodeSampel)}</strong> (#${target.rowIndex}, Uji Ke-${target.repeatNumber || 1}) — tidak dicatat ulang.`,
+          false
+        );
+        return;
+      }
 
       if (!metaOpts.silentBeep) {
         playScanBeep(Boolean(target));
       }
 
       if (target) {
+        const cycle = Number(target.repeatNumber || 1);
         if (actionToRun === 'Sent to Micro Team') {
           target.cekSampel = true;
           target.picSample = activePic;
@@ -1356,18 +1435,18 @@
         target.lastScanAction = actionToRun;
         target.lastScanPic = activePic;
         target.lastScanTime = nowPreview;
-        target.scanCount = (target.scanCount || 0) + 1;
-        target.scanHistory = target.scanHistory || [];
-        target.scanHistory.push({
+        target.scanHistory = dedupeScanHistory_((target.scanHistory || []).concat([{
           kodeLab: target.lab || 'MIKROBIOLOGI',
           qrSampel: code,
           noSampel: target.kodeSampel,
+          rowIndex: target.rowIndex,
           tanggalScan: nowPreview,
           namaPic: activePic,
           status: target.status || 'RETEST',
           action: actionToRun,
-          testCycle: target.repeatNumber || 1
-        });
+          testCycle: cycle
+        }]), cycle);
+        target.scanCount = Math.max(Number(target.scanCount || 0), target.scanHistory.length);
         saveFastCache_(samplesData);
         triggerSingleHighlight_(target.rowIndex, !metaOpts.noScroll);
         populatePicDropdown();
@@ -1393,6 +1472,7 @@
         const res = await apiPost('scan', {
           authToken: getActiveAuthToken(),
           rowIndex: target ? target.rowIndex : '',
+          testCycle: target ? (target.repeatNumber || 1) : 1,
           kodeLab: target ? (target.lab || 'MIKROBIOLOGI') : 'MIKROBIOLOGI',
           qrSampel: code,
           noSampel: target ? target.kodeSampel : code,
@@ -1586,9 +1666,9 @@
       titleEl.textContent = `Riwayat Retest — ${kodeSampel || '-'}`;
       subEl.textContent = `Daftar tanggal kemunculan nomor sampel di Tab "M" (sedang melihat baris #${currentRowIndex})`;
 
-      const normTarget = String(kodeSampel || '').replace(/[\s\u00A0\u200B]+/g, '').trim().toLowerCase();
+      const normTarget = normalizeCodeKey_(kodeSampel);
       const localMatches = samplesData
-        .filter(s => String(s.kodeSampel || '').replace(/[\s\u00A0\u200B]+/g, '').trim().toLowerCase() === normTarget)
+        .filter(s => normalizeCodeKey_(s.kodeSampel) === normTarget)
         .sort((a, b) => Number(a.rowIndex) - Number(b.rowIndex))
         .map((s, idx, arr) => ({
           rowIndex: s.rowIndex,
@@ -1672,7 +1752,7 @@
 
         if (fStatus && (s.status || 'RETEST').trim() !== fStatus) return false;
         if (fAction === 'NONE' && (s.scanCount || 0) > 0) return false;
-        if (fAction && fAction !== 'NONE' && s.lastScanAction !== fAction) return false;
+        if (fAction && fAction !== 'NONE' && normalizeActionKey_(s.lastScanAction) !== normalizeActionKey_(fAction)) return false;
         if (fProg === 'UNCHECKED_LAB' && s.cekLab) return false;
         if (fProg === 'CHECKED_LAB' && !s.cekLab) return false;
         if (fProg === 'HAS_NOTE' && !String(s.note1 ?? '').trim() && !String(s.note2 ?? '').trim()) return false;
@@ -1717,7 +1797,8 @@
       grid.innerHTML = filtered.map(s => {
         const isFlash = Number(flashRowNow) === Number(s.rowIndex);
         const isTargeted = isFlash || Number(focusRowNow) === Number(s.rowIndex);
-        const scanCountVal = Math.max(Number(s.scanCount || 0), Array.isArray(s.scanHistory) ? s.scanHistory.length : 0);
+        const dedupedHist = dedupeScanHistory_(s.scanHistory || [], Number(s.repeatNumber || 1));
+        const scanCountVal = Math.max(Number(s.scanCount || 0), dedupedHist.length);
         const scanBadge = `<button type="button" onclick="openHistoryModal(${s.rowIndex})" class="text-[11px] font-bold text-sky-700 hover:text-sky-900 flex items-center gap-1 cursor-pointer"><span>🕒 Riwayat (${scanCountVal}x)</span></button>`;
 
         const repeatTotal = s.repeatTotal || 1;
@@ -1730,7 +1811,8 @@
         const activePic = getCurrentActivePic();
         const displayPicLab = s.picLab || (s.cekLab ? activePic : '');
         const subTimeText = normalizeDisplayDateTime(s.lastScanTime || '');
-        const allowCardQuickScan = Boolean(canQuickScan && s.kodeSampel);
+        const alreadyHasCurrentAction = hasActionOnCard_(s, currentScanAction);
+        const allowCardQuickScan = Boolean(canQuickScan && s.kodeSampel && !alreadyHasCurrentAction);
 
         return `
           <div data-row-index="${s.rowIndex}" class="bg-white rounded-2xl border-2 ${isTargeted ? 'border-amber-400 bg-amber-50/25 card-target-focus' : (s.cekLab ? 'border-emerald-200' : 'border-slate-200')} p-4 shadow-sm flex flex-col justify-between gap-3 transition-all ${isFlash ? 'card-flash' : ''}">
@@ -1795,9 +1877,9 @@
               <div class="flex items-center gap-2">
                 <button type="button" ${allowCardQuickScan ? '' : 'disabled'}
                   onclick="quickScanCardByRow(${s.rowIndex}, '${escapeJsSingle(s.kodeSampel || '')}')"
-                  title="Catat tahap ${escapeHtml(currentScanAction)} untuk ${escapeHtml(s.kodeSampel || '-')}"
+                  title="${alreadyHasCurrentAction ? 'Tahap ini sudah tercatat di card ini' : 'Catat tahap ' + escapeHtml(currentScanAction)}"
                   class="text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg transition ${allowCardQuickScan ? 'bg-teal-700 hover:bg-teal-600 text-white cursor-pointer shadow-2xs' : 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-60'}">
-                  ⚡ Catat Scan
+                  ${alreadyHasCurrentAction ? '✓ Tercatat' : '⚡ Catat Scan'}
                 </button>
 
                 ${canEdit
@@ -2081,9 +2163,9 @@
     }
 
     function getStageChipStyle(action) {
-      const act = (action || '').trim();
+      const act = normalizeActionKey_(action);
       if (act === 'Sent to Micro Team') return 'bg-amber-50 text-amber-800 border border-amber-200/80';
-      if (act === 'Received by Micro Team' || act === 'Received by Lab') return 'bg-emerald-50 text-emerald-700 border border-emerald-200/80';
+      if (act === 'Received by Micro Team') return 'bg-emerald-50 text-emerald-700 border border-emerald-200/80';
       if (act === 'Returned to Sample Team') return 'bg-sky-50 text-sky-700 border border-sky-200/80';
       if (act === 'Return Received by Sample Team') return 'bg-teal-50 text-teal-800 border border-teal-200/80';
       return 'bg-slate-100 text-slate-700 border border-slate-200';
@@ -2131,9 +2213,9 @@
       const bodyEl = document.getElementById('historyTimelineBody');
 
       if (!item) return;
-      const allHistory = Array.isArray(item.scanHistory) ? item.scanHistory : [];
       const currentCycle = Number(item.repeatNumber || 1);
       const repeatTotal = Number(item.repeatTotal || 1);
+      const allHistory = dedupeScanHistory_(Array.isArray(item.scanHistory) ? item.scanHistory : [], currentCycle);
 
       const matchedCycleHistory = allHistory.filter(h => Number(h.testCycle || currentCycle) === currentCycle);
       const cycleHistory = matchedCycleHistory.length > 0 ? matchedCycleHistory : allHistory;
